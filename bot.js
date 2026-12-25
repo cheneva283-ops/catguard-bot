@@ -465,18 +465,26 @@ async function handleUpdate(token, update) {
   // 广告/骂人拦截：删消息+扣猫条+警告，猫条扣到负数或警告满3次踢出
   if (cfg.antiad) {
     const { score, hits } = adScore(text);
-    if (score >= 2) {
+    if (score >= 4) {
       await del(token, chatId, msg.message_id);
       const n = (cfg.warns.get(user.id) || 0) + 1;
       cfg.warns.set(user.id, n);
       const key = `${chatId}:${user.id}`;
       const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
-      const deduct = score * 5;
+      const deduct = score * 2;
       rec.points -= deduct; rec.name = user.first_name;
       store.points.set(key, rec);
-      if (rec.points < 0 || n >= 3) {
+      if (rec.points < -50 || n >= 3) {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
-        await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），猫条扣完/警告满，已踢出并封禁喵！`);
+        await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），已踢出并封禁喵！`);
+      } else if (n === 2) {
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
+          permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 3600 });
+        await send(token, chatId, `${user.first_name} 第二次违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 2/3），禁言 1 小时喵，再犯就踢啦。`);
+      } else if (rec.points < 0) {
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
+          permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 600 });
+        await send(token, chatId, `${user.first_name} 违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），猫条负数禁言 10 分钟喵，签到攒回来吧。`);
       } else {
         await send(token, chatId, `${user.first_name}，违规消息已删，扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3）喵。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}，再犯扣完猫条就踢人啦。`);
       }
