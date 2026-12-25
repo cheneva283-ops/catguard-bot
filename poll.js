@@ -20,6 +20,6 @@ fetch(`https://api.telegram.org/bot${token}/setMyCommands`,{method:"POST",header
  {command:"draw",description:"抽奖（管理员）"},{command:"stats",description:"群统计（管理员）"},
  {command:"quiet",description:"禁言（管理员）"},{command:"unquiet",description:"解禁（管理员）"},
  {command:"out",description:"踢出（管理员）"},{command:"warn",description:"警告（管理员）"},
- {command:"toggle",description:"开关功能（管理员）"},{command:"me",description:"我的猫条"},{command:"settings",description:"群设置"},{command:"filters",description:"关键词列表"},{command:"notes",description:"笔记列表"},{command:"id",description:"查ID"},{command:"help",description:"帮助菜单"}]})}).catch(()=>{});
+ {command:"toggle",description:"开关功能（管理员）"},{command:"me",description:"我的猫条"},{command:"settings",description:"群设置"},{command:"filters",description:"关键词列表"},{command:"notes",description:"笔记列表"},{command:"id",description:"查ID"},{command:"dice",description:"掷骰子"},{command:"coin",description:"抛硬币"},{command:"afk",description:"暂时离开"},{command:"help",description:"帮助菜单"}]})}).catch(()=>{});
 console.log("catguard-bot polling...");
 loop();

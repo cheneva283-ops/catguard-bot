@@ -93,7 +93,7 @@ function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
     welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
-    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(),
+    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(),
   });
   return store.groups.get(chatId);
 }
@@ -169,14 +169,15 @@ const FAQ = [
 
 // ---------- 菜单（Rose 式按钮） ----------
 const MENU = {
-  main: ["我是 catguard 猫猫守卫喵，点按钮看功能：", [
-    [{text:"签到积分",callback_data:"menu:sign"},{text:"群规欢迎",callback_data:"menu:rules"},{text:"客服问答",callback_data:"menu:ask"}],
-    [{text:"管理员",callback_data:"menu:admin"},{text:"防广告刷屏",callback_data:"menu:guard"},{text:"节点池",callback_data:"menu:pool"}],
-    [{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"}]]],
+  main: ["我是 catguard 猫猫守卫喵，点按钮直接用：", [
+    [{text:"签到",callback_data:"act:sign"},{text:"我的猫条",callback_data:"act:me"},{text:"排行榜",callback_data:"act:rank"}],
+    [{text:"群规",callback_data:"act:rules"},{text:"节点池",callback_data:"act:pool"},{text:"美国节点",callback_data:"act:us"}],
+    [{text:"群设置",callback_data:"act:settings"},{text:"关键词",callback_data:"act:filters"},{text:"笔记",callback_data:"act:notes"}],
+    [{text:"管理员命令",callback_data:"menu:admin"},{text:"防护说明",callback_data:"menu:guard"},{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"}]]],
   sign: ["签到积分喵：\n/sign 每日签到（连签有奖励）\n/me 我的猫条\n/rank 排行榜\n/draw 抽奖（管理员）", [[{text:"返回",callback_data:"menu:main"}]]],
   rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
   ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
-  admin: ["管理员命令（回复目标消息）喵：\n/quiet 10m|1h|1d 禁言 /unquiet 解禁\n/out 踢出 /warn 警告 /unwarn 清警告\n/settings 群设置 /stats 群统计 /id 查ID", [[{text:"返回",callback_data:"menu:main"}]]],
+  admin: ["管理员命令（回复目标消息）喵：\n/quiet 禁言 /unquiet 解禁 /out 踢出\n/ban 封禁 /unban 解封 /warn 警告 /unwarn 清警告\n/pin 置顶 /unpin 取消 /toggle 开关（含 lockLinks 链接锁定）\n/settings 群设置 /stats 统计\n娱乐：/dice 掷骰 /coin 硬币 /afk 离开", [[{text:"返回",callback_data:"menu:main"}]]],
   guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告词库 448 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
   pool: ["节点池命令仅 pool-filter 监测群可用喵：\n/pool 池子概况\n/us 美国节点\n/fresh 池子新鲜度\n监测群：https://t.me/pool_filter_watch", [[{text:"返回",callback_data:"menu:main"}]]],
 };
@@ -191,6 +192,11 @@ async function handleUpdate(token, update) {
   if (update.callback_query) {
     const cq = update.callback_query;
     const [tag, chatId, userId, val] = (cq.data || "").split(":");
+    if (tag === "act") {
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id });
+      await handleUpdate(token, { message: { chat: cq.message.chat, from: cq.from, text: "/" + chatId } });
+      return;
+    }
     if (tag === "menu") {
       await tg(token, "answerCallbackQuery", { callback_query_id: cq.id });
       const [text, kb] = MENU[chatId] || MENU.main;
@@ -329,8 +335,8 @@ async function handleUpdate(token, update) {
     }
     case "/toggle": {
       if (!admin) { await send(token, chatId, "只有管理员能改喵。"); return; }
-      const map = { captcha: "入群验证", antiflood: "防刷屏", antiad: "广告拦截" };
-      if (!map[arg]) { await send(token, chatId, "用法：/toggle captcha|antiflood|antiad"); return; }
+      const map = { captcha: "入群验证", antiflood: "防刷屏", antiad: "广告拦截", lockLinks: "链接锁定" };
+      if (!map[arg]) { await send(token, chatId, "用法：/toggle captcha|antiflood|antiad|lockLinks"); return; }
       cfg[arg] = !cfg[arg];
       await send(token, chatId, `${map[arg]}已${cfg[arg] ? "开启" : "关闭"}喵。`);
       return;
@@ -386,6 +392,30 @@ async function handleUpdate(token, update) {
       await send(token, chatId, `本群设置喵：\n入群验证：${cfg.captcha?"开":"关"}\n防刷屏：${cfg.antiflood?"开":"关"}\n广告拦截：${cfg.antiad?"开":"关"}\n关键词回复：${cfg.filters.size} 个\n笔记：${cfg.notes.size} 个\n管理员用 /toggle 开关功能。`);
       return;
     }
+    case "/ban": case "/unban": {
+      if (!admin) { await send(token, chatId, "只有管理员能用喵。"); return; }
+      const t4 = targetUser(msg);
+      if (!t4) { await send(token, chatId, "回复目标消息再发命令喵。"); return; }
+      if (cmd === "/ban") { await tg(token, "banChatMember", { chat_id: chatId, user_id: t4.id }); await send(token, chatId, `已封禁 ${t4.first_name} 喵。`); }
+      else { await tg(token, "unbanChatMember", { chat_id: chatId, user_id: t4.id, only_if_banned: true }); await send(token, chatId, `已解封 ${t4.first_name} 喵。`); }
+      return;
+    }
+    case "/pin": case "/unpin": {
+      if (!admin) { await send(token, chatId, "只有管理员能用喵。"); return; }
+      if (cmd === "/pin") {
+        if (!msg.reply_to_message) { await send(token, chatId, "回复要置顶的消息再发 /pin 喵。"); return; }
+        await tg(token, "pinChatMessage", { chat_id: chatId, message_id: msg.reply_to_message.message_id });
+        await send(token, chatId, "已置顶喵。");
+      } else { await tg(token, "unpinChatMessage", { chat_id: chatId }); await send(token, chatId, "已取消置顶喵。"); }
+      return;
+    }
+    case "/afk": {
+      cfg.afk.set(user.id, arg || "暂时离开");
+      await send(token, chatId, `${user.first_name} 进入 AFK：${arg || "暂时离开"}，有人@你猫猫会转告喵。`);
+      return;
+    }
+    case "/dice": await send(token, chatId, `${user.first_name} 掷出 ${1+Math.floor(Math.random()*6)} 点喵！`); return;
+    case "/coin": await send(token, chatId, `${user.first_name} 抛硬币：${Math.random()<0.5?"正面":"反面"}喵！`); return;
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       await send(token, chatId, `本群成员 ${members.result ?? "?"} 人，签到过的群友 ${[...store.points.keys()].filter(k => k.startsWith(`${chatId}:`)).length} 人。`);
@@ -400,7 +430,13 @@ async function handleUpdate(token, update) {
   if (isGroup) {
     for (const [k, v] of cfg.filters) if (text.includes(k)) { await send(token, chatId, v); break; }
   }
+  if (isGroup && cfg.afk.has(user.id) && cmd !== "/afk") { cfg.afk.delete(user.id); await send(token, chatId, `欢迎回来 ${user.first_name} 喵，AFK 已解除。`); }
   if (!isGroup || admin) return;
+  if (cfg.lockLinks && /(https?:\/\/|t\.me\/|www\.)/i.test(text)) {
+    await del(token, chatId, msg.message_id);
+    await send(token, chatId, `${user.first_name}，本群锁定链接，消息已删喵。`);
+    return;
+  }
 
   // 防刷屏：10 秒内超过 6 条禁言 10 分钟
   if (cfg.antiflood) {
