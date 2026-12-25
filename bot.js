@@ -471,7 +471,7 @@ async function handleUpdate(token, update) {
       cfg.warns.set(user.id, n);
       const key = `${chatId}:${user.id}`;
       const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
-      const deduct = score * 2;
+      const deduct = score * 10;
       rec.points -= deduct; rec.name = user.first_name;
       store.points.set(key, rec);
       if (rec.points < -50 || n >= 3) {
