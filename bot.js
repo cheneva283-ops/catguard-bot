@@ -1,4 +1,4 @@
-// miao-group-bot —— 原创群管机器人核心
+// catguard-bot —— 原创群管机器人核心
 // 命令全部自创：/miao /pool /us /fresh /sign /rank /ask /rules /draw
 // 管理员：/quiet /unquiet /out /warn /setwelcome /setrules /toggle /stats
 // 节点池命令只在 HOME_CHAT_ID 群生效，其他群提示到监测群使用。
@@ -91,7 +91,7 @@ const store = {
 };
 function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
-    welcome: "欢迎 {name} 加入本群！请先看群规，文明交流。",
+    welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
     captcha: true, antiflood: true, antiad: true, warns: new Map(),
   });
@@ -180,9 +180,9 @@ async function handleUpdate(token, update) {
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: userId,
           permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_documents: true, can_send_other_messages: true, can_add_web_page_previews: true } });
         await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "验证通过，欢迎！" });
-        await send(token, chatId, `欢迎 ${cq.from.first_name} 通过验证！`);
+        await send(token, chatId, `欢迎 ${cq.from.first_name} 通过验证喵！猫猫放行啦 (≧▽≦)`);
       } else {
-        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "答错了，再想想", show_alert: true });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "答错啦，再想想喵", show_alert: true });
       }
     }
     return;
@@ -222,7 +222,7 @@ async function handleUpdate(token, update) {
   // 节点池专属命令
   if (["/pool", "/us", "/fresh"].includes(cmd)) {
     if (HOME_CHAT_ID && String(chatId) !== String(HOME_CHAT_ID)) {
-      await send(token, chatId, `这个命令是 pool-filter 监测群专属的哦，请到咱们群里使用：${HOME_GROUP_LINK}`);
+      await send(token, chatId, `这个命令是 pool-filter 监测群专属的喵，请到咱们群里使用：${HOME_GROUP_LINK}`);
       return;
     }
     await send(token, chatId, await poolText(cmd.slice(1)));
@@ -232,24 +232,24 @@ async function handleUpdate(token, update) {
   switch (cmd) {
     case "/miao": case "/start": case "/help":
       await send(token, chatId,
-        "我是 miao 群管机器人，命令表：\n/sign 每日签到攒猫条\n/rank 猫条排行榜\n/rules 看群规\n/ask 关键词 客服问答\n/draw 抽奖（管理员）\n管理员：/quiet 禁言 /unquiet 解禁 /out 踢出 /warn 警告 /setwelcome /setrules /toggle 开关功能 /stats 群统计\n节点池命令 /pool /us /fresh 仅监测群可用");
+        "我是 catguard 猫猫守卫，命令表喵：\n/sign 每日签到攒猫条\n/rank 猫条排行榜\n/rules 看群规\n/ask 关键词 客服问答\n/draw 抽奖（管理员）\n管理员：/quiet 禁言 /unquiet 解禁 /out 踢出 /warn 警告 /setwelcome /setrules /toggle 开关功能 /stats 群统计\n节点池命令 /pool /us /fresh 仅监测群可用喵");
       return;
     case "/rules": await send(token, chatId, cfg.rules); return;
     case "/sign": {
       const key = `${chatId}:${user.id}`;
       const today = new Date().toDateString();
       const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
-      if (rec.lastSign === today) { await send(token, chatId, `${user.first_name} 今天已经签过啦，猫条 ${rec.points} 根。`); return; }
+      if (rec.lastSign === today) { await send(token, chatId, `${user.first_name} 今天已经签过啦喵，猫条 ${rec.points} 根，明天再来。`); return; }
       const gain = 5 + Math.floor(Math.random() * 11);
       rec.points += gain; rec.lastSign = today; rec.name = user.first_name;
       store.points.set(key, rec);
-      await send(token, chatId, `签到成功！${user.first_name} +${gain} 根猫条，现在共 ${rec.points} 根。`);
+      await send(token, chatId, `签到成功喵！${user.first_name} +${gain} 根猫条，现在共 ${rec.points} 根，猫猫羡慕了 (≧▽≦)`);
       return;
     }
     case "/rank": {
       const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`))
         .map(([, v]) => v).sort((x, y) => y.points - x.points).slice(0, 10);
-      await send(token, chatId, rows.length ? "猫条排行榜：\n" + rows.map((r, i) => `${i + 1}. ${r.name} ${r.points} 根`).join("\n") : "还没有人签到，用 /sign 第一个签吧。");
+      await send(token, chatId, rows.length ? "猫条排行榜：\n" + rows.map((r, i) => `${i + 1}. ${r.name} ${r.points} 根`).join("\n") : "还没有人签到喵，用 /sign 第一个签吧。");
       return;
     }
     case "/ask": {
@@ -258,53 +258,53 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/draw": {
-      if (!admin) { await send(token, chatId, "抽奖只有管理员能开。"); return; }
+      if (!admin) { await send(token, chatId, "抽奖只有管理员能开喵。"); return; }
       const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`)).map(([, v]) => v);
-      if (!rows.length) { await send(token, chatId, "还没有签到过的群友，没法抽。"); return; }
+      if (!rows.length) { await send(token, chatId, "还没有签到过的群友，没法抽喵。"); return; }
       const w = rows[Math.floor(Math.random() * rows.length)];
-      await send(token, chatId, `开奖啦！恭喜 ${w.name} 中奖，奖励 100 根猫条！`);
+      await send(token, chatId, `开奖啦喵！恭喜 ${w.name} 中奖，奖励 100 根猫条！(≧▽≦)`);
       return;
     }
     case "/quiet": case "/unquiet": case "/out": case "/warn": {
-      if (!admin) { await send(token, chatId, "只有管理员能用这个命令。"); return; }
+      if (!admin) { await send(token, chatId, "只有管理员能用这个命令喵，猫猫不听你的。"); return; }
       const t = targetUser(msg);
-      if (!t) { await send(token, chatId, "回复要处理的那条消息再发命令。"); return; }
+      if (!t) { await send(token, chatId, "回复要处理的那条消息再发命令喵。"); return; }
       if (cmd === "/quiet") {
         const sec = parseDuration(arg);
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: t.id,
           permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + sec });
-        await send(token, chatId, `已禁言 ${t.first_name} ${arg || "1h"}。`);
+        await send(token, chatId, `已禁言 ${t.first_name} ${arg || "1h"} 喵，老实待着。`);
       } else if (cmd === "/unquiet") {
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: t.id,
           permissions: { can_send_messages: true, can_send_photos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
-        await send(token, chatId, `已解除 ${t.first_name} 的禁言。`);
+        await send(token, chatId, `已解除 ${t.first_name} 的禁言喵，下次乖一点。`);
       } else if (cmd === "/out") {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: t.id });
         await tg(token, "unbanChatMember", { chat_id: chatId, user_id: t.id, only_if_banned: true });
-        await send(token, chatId, `已踢出 ${t.first_name}。`);
+        await send(token, chatId, `已踢出 ${t.first_name} 喵，猫猫把他赶走啦。`);
       } else {
         const n = (cfg.warns.get(t.id) || 0) + 1;
         cfg.warns.set(t.id, n);
         if (n >= 3) {
           await tg(token, "banChatMember", { chat_id: chatId, user_id: t.id });
-          await send(token, chatId, `${t.first_name} 警告满 3 次，已踢出并封禁。`);
-        } else await send(token, chatId, `警告 ${t.first_name}（${n}/3），再犯踢出。`);
+          await send(token, chatId, `${t.first_name} 警告满 3 次，已踢出并封禁喵。`);
+        } else await send(token, chatId, `警告 ${t.first_name}（${n}/3）喵，再犯猫猫就踢人啦。`);
       }
       return;
     }
     case "/setwelcome": case "/setrules": {
-      if (!admin) { await send(token, chatId, "只有管理员能改。"); return; }
+      if (!admin) { await send(token, chatId, "只有管理员能改喵。"); return; }
       if (!arg) { await send(token, chatId, `用法：${cmd} 新内容`); return; }
       if (cmd === "/setwelcome") cfg.welcome = arg; else cfg.rules = arg;
-      await send(token, chatId, "已更新。");
+      await send(token, chatId, "已更新喵。");
       return;
     }
     case "/toggle": {
-      if (!admin) { await send(token, chatId, "只有管理员能改。"); return; }
+      if (!admin) { await send(token, chatId, "只有管理员能改喵。"); return; }
       const map = { captcha: "入群验证", antiflood: "防刷屏", antiad: "广告拦截" };
       if (!map[arg]) { await send(token, chatId, "用法：/toggle captcha|antiflood|antiad"); return; }
       cfg[arg] = !cfg[arg];
-      await send(token, chatId, `${map[arg]}已${cfg[arg] ? "开启" : "关闭"}。`);
+      await send(token, chatId, `${map[arg]}已${cfg[arg] ? "开启" : "关闭"}喵。`);
       return;
     }
     case "/stats": {
@@ -324,7 +324,7 @@ async function handleUpdate(token, update) {
     if (arr.length > 6) {
       await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
         permissions: { can_send_messages: false }, until_date: Math.floor(now / 1000) + 600 });
-      await send(token, chatId, `${user.first_name} 刷屏，已禁言 10 分钟。`);
+      await send(token, chatId, `${user.first_name} 刷屏啦，已禁言 10 分钟喵，安静一会儿。`);
       return;
     }
   }
@@ -338,9 +338,9 @@ async function handleUpdate(token, update) {
       cfg.warns.set(user.id, n);
       if (n >= 3) {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
-        await send(token, chatId, `${user.first_name} 多次发广告，已踢出并封禁。`);
+        await send(token, chatId, `${user.first_name} 多次发广告，已踢出并封禁喵，广告退散！`);
       } else {
-        await send(token, chatId, `${user.first_name}，广告消息已删除（警告 ${n}/3）。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}`);
+        await send(token, chatId, `${user.first_name}，广告消息已被猫猫删掉啦（警告 ${n}/3）喵。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}`);
       }
     }
   }
