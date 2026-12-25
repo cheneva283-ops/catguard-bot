@@ -1,0 +1,349 @@
+// miao-group-bot —— 原创群管机器人核心
+// 命令全部自创：/miao /pool /us /fresh /sign /rank /ask /rules /draw
+// 管理员：/quiet /unquiet /out /warn /setwelcome /setrules /toggle /stats
+// 节点池命令只在 HOME_CHAT_ID 群生效，其他群提示到监测群使用。
+"use strict";
+
+const HOME_CHAT_ID = process.env.HOME_CHAT_ID || ""; // 咱们自己的群 id
+const HOME_GROUP_LINK = "https://t.me/pool_filter_watch";
+const POOL_URL = "https://cheneva283-ops.github.io/pool-filter/data.json";
+const OVPN_URL = "https://cheneva283-ops.github.io/pool-filter/ovpn/ovpn-stats.json";
+
+// ---------- 广告词库（原创整理，持续扩充） ----------
+const AD_WORDS = [
+  // 赚钱/兼职类
+  "日赚","月赚","躺赚","稳赚","包赚","赚钱项目","副业赚钱","兼职赚钱","刷单","刷信誉","刷销量",
+  "代刷","点赞赚钱","做任务赚钱","手机赚钱","在家赚钱","宝妈兼职","学生兼职","日结工资","日结兼职",
+  "高薪兼职","无押金兼职","先交押金","交押金","入会费","代理费","加盟费","招商加盟","诚招代理",
+  "招代理","一级代理","总代理","微商代理","一件代发","无货源","抖音带货","直播带货培训","电商培训",
+  "跨境电商培训","亚马逊培训","独立站培训","开店培训","引流培训","涨粉培训","流量变现","私域变现",
+  "知识付费代理","卖课代理","课程分销","分销返佣","推广返佣","拉人头","发展下线","团队计酬","多级分销",
+  "传销","资金盘","互助盘","拆分盘","原始股","股权众筹","虚拟货币投资","数字货币投资","炒币带单",
+  "合约带单","期货带单","股票带单","老师带单","跟单赚钱","量化交易机器人","搬砖套利","挖矿收益",
+  "云挖矿","矿机托管","质押挖矿","流动性挖矿","空投领取","撸空投","薅羊毛群","羊毛线报","内部线报",
+  "一手货源","厂家直销","清仓甩卖","特价清仓","限时秒杀","免费领取","免费送","0元购","一元购",
+  "拼单赚钱","团购代理","社区团购招募","团长招募","宝妈团长","小区团长",
+  // 博彩/灰产类
+  "博彩","赌场","赌博","下注","押注","彩票预测","时时彩","北京赛车","幸运飞艇","六合彩","澳门赌场",
+  "真人娱乐","电子游艺","捕鱼游戏赚钱","棋牌赚钱","斗地主赚钱","麻将赚钱","德州扑克赚钱","百家乐",
+  "体育投注","足球投注","篮球投注","电竞投注","赔率","盘口","出千","作弊器","外挂出售","游戏外挂",
+  "透视挂","自瞄挂","锁头挂","刷钻石","刷金币","代充游戏币","低价充值","话费慢充","电费慢充",
+  "油卡慢充","信用卡套现","花呗套现","白条套现","借呗套现","贷款中介","无抵押贷款","秒批贷款",
+  "黑户贷款","征信修复","征信洗白","养卡提额","信用卡提额","代办信用卡","代办贷款","网贷口子",
+  "最新口子","强制下款","不看征信","黑名单贷款","学生贷款","裸贷","校园贷",
+  // 账号/数据买卖类
+  "卖号","买号","账号出售","出售账号","批发账号","实名账号","老号出售","新号批发","接码","接码平台",
+  "验证码接收","短信轰炸","电话轰炸","呼死你","查开房","查定位","查通话记录","查快递信息","个人信息出售",
+  "数据出售","精准客户数据","股民数据","业主数据","车主数据","贷款客户数据","企业数据出售","爬虫数据",
+  "群发短信","短信群发","邮件群发","微信群发","加粉","涨粉","买粉","刷粉","刷关注","刷播放量",
+  "刷点赞","刷评论","刷转发","水军","控评","删帖服务","负面删除","舆情删除","降权服务",
+  // 成人/色情引流类
+  "约炮","约P","一夜情","同城约","附近的人约","上门服务","特殊服务","莞式服务","成人视频","色情视频",
+  "裸聊","视频裸聊","直播裸聊","卖淫","嫖娼","招嫖","小姐上门","外围女","模特上门","学生妹上门",
+  "处女出售","原味内衣","丝袜出售","成人用品批发","情趣用品代理","壮阳药","延时药","迷药","听话水",
+  "乖乖水","催情药","春药",
+  // 医疗/保健品类
+  "祖传秘方","包治百病","根治糖尿病","根治高血压","减肥神药","瘦身神器","丰胸产品","增高药","生发神药",
+  "白发转黑","祛斑神器","美白针","瘦脸针批发","玻尿酸批发","医美代理","整形分期","代孕","捐卵","卖卵",
+  "卖精","代生孩子","试管包成功","包生男孩","转胎药",
+  // 证件/代办类
+  "办假证","假身份证","假驾驶证","假学历","代考","替考","代写论文","论文代写","代做作业","考试答案",
+  "四六级答案","考研答案","公务员考试答案","驾驶证包过","代扣分","驾照销分","车辆年检代办","违章代办",
+  "公司注册代办","商标注册代理","专利代理低价","记账报税代理","发票代开","代开发票","虚开发票",
+  // 代理/VPN/机场引流类（群里重点拦截）
+  "机场推荐","便宜机场","高速机场","稳定机场","机场优惠码","机场折扣","购买机场","机场套餐","节点出售",
+  "卖节点","独享节点","专线节点出售","住宅IP出售","家宽IP出售","静态住宅代理出售","动态住宅代理",
+  "代理IP出售","socks5出售","ss节点出售","v2ray节点出售","trojan节点出售","订阅出售","卖订阅",
+  "翻墙软件出售","梯子出售","卖梯子","科学上网套餐","vpn出售","vpn套餐","付费vpn推荐",
+  // 引流话术类
+  "加微信","加我微信","微信号是","加QQ","QQ号是","私聊我","私信我","找我领取","点我头像","看我主页",
+  "主页有链接","简介有链接","置顶有链接","群公告有","扫码进群","扫码领取","点击链接领取","复制链接打开",
+  "复制口令","打开淘宝搜索","复制这段话","长按复制","截图保存","保存图片扫码","二维码在图里",
+  "进群领红包","红包群","福利群","内部群","VIP群","会员群","付费群","收费群","进群收费","门槛费",
+  "赞助进群","打赏进群","免费进群","拉你进群","邀请进群","群链接","电报群推广","频道推广","互推",
+  "广告位出售","广告合作","商务合作请私聊","推广合作","接广告","发广告找我",
+  // 金融诈骗类
+  "保本保息","年化收益","月收益","固定收益","投资理财高收益","信托产品出售","私募基金出售","原始股出售",
+  "上市前股权","区块链项目投资","元宇宙投资","NFT投资","数字藏品投资","盲盒投资","球鞋投资","茅台投资",
+  "茶叶投资","普洱茶投资","红酒投资","古董投资","邮票投资","纪念币投资","黄金投资带单","原油投资",
+  "外汇带单","外汇EA","自动交易系统","智能交易机器人","跟单系统出售",
+  // 其他高频广告词
+  "厂家直供","源头工厂","批发价","一件也是批发价","全网最低价","跳楼价","血亏清仓","倒闭清仓",
+  "最后一天","仅限今天","错过再等一年","名额有限","先到先得","手慢无","库存告急","即将售罄",
+  "官方授权","正品保证","假一赔十","七天无理由","运费险","包邮到家","货到付款","先货后款",
+  "支持验货","当面交易","同城面交","全国发货","海外直邮","免税代购","香港代购","日本代购","韩国代购",
+  "奢侈品代购","名表回收","黄金回收","手机回收高价","二手手机出售","低价iPhone","苹果手机批发",
+  "电脑批发","显卡批发","矿卡出售","二手显卡","游戏账号出售","皮肤出售","点券出售","代练","陪玩接单",
+  "上分代练","段位代打","王者代练","吃鸡代练","原神代练","账号托管",
+];
+
+// 联系方式/链接特征
+const LINK_RE = /(https?:\/\/|www\.|t\.me\/|telegram\.me\/|bit\.ly|tinyurl|[\w-]+\.(com|cn|net|org|io|xyz|top|vip|cc|me|link|site|online|store|shop)\b)/i;
+const CONTACT_RE = /(微信|vx|v信|威信|qq|扣扣|企鹅号|电话|手机|whatsapp|line|skype)[:：\s]*[a-zA-Z0-9_-]{5,}/i;
+const PHONE_RE = /1[3-9]\d{9}/;
+
+// ---------- 存储（内存版；Serverless 上线时换 SQLite 适配层） ----------
+const store = {
+  groups: new Map(),   // chatId -> {welcome, rules, captcha, antiflood, antiad, warns:Map}
+  points: new Map(),   // chatId:userId -> {name, points, lastSign}
+  flood: new Map(),    // chatId:userId -> [timestamps]
+  pending: new Map(),  // chatId:userId -> {answer, expires}
+};
+function groupCfg(chatId) {
+  if (!store.groups.has(chatId)) store.groups.set(chatId, {
+    welcome: "欢迎 {name} 加入本群！请先看群规，文明交流。",
+    rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
+    captcha: true, antiflood: true, antiad: true, warns: new Map(),
+  });
+  return store.groups.get(chatId);
+}
+
+// ---------- Telegram API ----------
+async function tg(token, method, payload) {
+  const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return r.json().catch(() => ({}));
+}
+const send = (token, chatId, text, extra = {}) =>
+  tg(token, "sendMessage", { chat_id: chatId, text, ...extra });
+const del = (token, chatId, msgId) => tg(token, "deleteMessage", { chat_id: chatId, message_id: msgId });
+
+async function isAdmin(token, chatId, userId) {
+  const r = await tg(token, "getChatMember", { chat_id: chatId, user_id: userId });
+  return r.ok && ["creator", "administrator"].includes(r.result.status);
+}
+function targetUser(msg) {
+  if (msg.reply_to_message) return msg.reply_to_message.from;
+  return null;
+}
+function parseDuration(s) {
+  const m = /^(\d+)(m|h|d)$/.exec(s || "");
+  if (!m) return 3600;
+  return parseInt(m[1]) * ({ m: 60, h: 3600, d: 86400 }[m[2]]);
+}
+
+// ---------- 广告判定 ----------
+function adScore(text) {
+  let score = 0; const hits = [];
+  const t = (text || "").toLowerCase();
+  for (const w of AD_WORDS) if (t.includes(w.toLowerCase())) { score += 2; hits.push(w); }
+  if (LINK_RE.test(text)) score += 2;
+  if (CONTACT_RE.test(text)) score += 3;
+  if (PHONE_RE.test(text)) score += 3;
+  return { score, hits };
+}
+
+// ---------- 节点池命令（专属群） ----------
+async function poolText(kind) {
+  try {
+    const [a, b] = await Promise.all([
+      fetch(POOL_URL).then(r => r.json()),
+      fetch(OVPN_URL).then(r => r.json()).catch(() => null),
+    ]);
+    const s = a.stats || a;
+    const ageMin = Math.round((Date.now() - new Date(a.generated_at).getTime()) / 60000);
+    if (kind === "us") {
+      const us = s.us_residential ?? s.us ?? 0;
+      return us > 0 ? `美国住宅现在有 ${us} 个，刷新订阅就能用。` : "美国住宅现在是 0，志愿者太少，等下一轮刷新再看，先用日韩住宅顶一下。";
+    }
+    if (kind === "fresh") return `节点池 ${ageMin} 分钟前刷新的。`;
+    let out = `节点池状态（${ageMin} 分钟前刷新）\nSSTP：成功 ${s.success ?? "?"}，住宅估计 ${s.residential ?? "?"}，美国住宅 ${s.us_residential ?? 0}，导出 ${s.exported ?? "?"} 行`;
+    if (b) out += `\nOpenVPN：存活 ${b.live}，住宅估计 ${b.residential_est}，导出 ${b.exported} 个`;
+    out += `\n状态页：https://cheneva283-ops.github.io/pool-filter/`;
+    return out;
+  } catch { return "池子数据暂时拉不到，过会儿再试。状态页：https://cheneva283-ops.github.io/pool-filter/"; }
+}
+
+// ---------- 客服问答 ----------
+const FAQ = [
+  [/怎么用|如何使用|使用方法|教程/, "看仓库 README 的小白上手部分：https://github.com/cheneva283-ops/pool-filter ，nodes.txt 是原始节点行，不能直接当订阅，要聚合转换后用。"],
+  [/连不上|连接失败|超时|不能用/, "先刷新订阅再换个节点试；免费志愿者节点随时失效。还不行看状态页池子是不是刚刷新：https://cheneva283-ops.github.io/pool-filter/"],
+  [/下载|exe|客户端|软件/, "到 Releases 下载：https://github.com/cheneva283-ops/pool-filter/releases Windows 双击 exe，Linux 有 UI 版和终端版。"],
+  [/收费|多少钱|价格|免费吗/, "完全免费开源，不收费。有人收费卖这个池子的是骗子。"],
+  [/美国|us节点/i, "用 /us 命令查，美国住宅经常是 0，志愿者太少，不是坏了。"],
+  [/慢|延迟|卡/, "延迟是筛选机拨号测的，含连接建立时间，实际用没那么夸张；免费志愿者节点速度别和付费机场比。"],
+];
+
+// ---------- 主处理 ----------
+async function handleUpdate(token, update) {
+  // 入群验证按钮回调
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const [tag, chatId, userId, val] = (cq.data || "").split(":");
+    if (tag === "cap" && String(cq.from.id) === userId) {
+      const key = `${chatId}:${userId}`;
+      const p = store.pending.get(key);
+      if (p && String(p.answer) === val) {
+        store.pending.delete(key);
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: userId,
+          permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_documents: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "验证通过，欢迎！" });
+        await send(token, chatId, `欢迎 ${cq.from.first_name} 通过验证！`);
+      } else {
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "答错了，再想想", show_alert: true });
+      }
+    }
+    return;
+  }
+
+  const msg = update.message;
+  if (!msg || !msg.chat) return;
+  const chatId = msg.chat.id, user = msg.from || {};
+  const isGroup = ["group", "supergroup"].includes(msg.chat.type);
+  const cfg = groupCfg(chatId);
+  const text = (msg.text || msg.caption || "").trim();
+
+  // 新人入群
+  if (msg.new_chat_members) {
+    for (const m of msg.new_chat_members) {
+      if (m.is_bot) continue;
+      await send(token, chatId, cfg.welcome.replace("{name}", m.first_name || "新朋友"));
+      if (cfg.captcha && isGroup) {
+        const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
+        store.pending.set(`${chatId}:${m.id}`, { answer: a + b, expires: Date.now() + 300000 });
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: m.id,
+          permissions: { can_send_messages: false } });
+        const opts = [a + b, a + b + 1, a + b - 1].sort(() => Math.random() - 0.5);
+        await send(token, chatId, `${m.first_name}，验证一下：${a} + ${b} = ?（5 分钟内点对才能发言）`, {
+          reply_markup: { inline_keyboard: [opts.map(o => ({ text: String(o), callback_data: `cap:${chatId}:${m.id}:${o}` }))] },
+        });
+      }
+    }
+    return;
+  }
+  if (!text) return;
+
+  const cmd = (text.split(/\s+/)[0] || "").split("@")[0].toLowerCase();
+  const arg = text.slice(text.split(/\s+/)[0].length).trim();
+  const admin = isGroup ? await isAdmin(token, chatId, user.id) : true;
+
+  // 节点池专属命令
+  if (["/pool", "/us", "/fresh"].includes(cmd)) {
+    if (HOME_CHAT_ID && String(chatId) !== String(HOME_CHAT_ID)) {
+      await send(token, chatId, `这个命令是 pool-filter 监测群专属的哦，请到咱们群里使用：${HOME_GROUP_LINK}`);
+      return;
+    }
+    await send(token, chatId, await poolText(cmd.slice(1)));
+    return;
+  }
+
+  switch (cmd) {
+    case "/miao": case "/start": case "/help":
+      await send(token, chatId,
+        "我是 miao 群管机器人，命令表：\n/sign 每日签到攒猫条\n/rank 猫条排行榜\n/rules 看群规\n/ask 关键词 客服问答\n/draw 抽奖（管理员）\n管理员：/quiet 禁言 /unquiet 解禁 /out 踢出 /warn 警告 /setwelcome /setrules /toggle 开关功能 /stats 群统计\n节点池命令 /pool /us /fresh 仅监测群可用");
+      return;
+    case "/rules": await send(token, chatId, cfg.rules); return;
+    case "/sign": {
+      const key = `${chatId}:${user.id}`;
+      const today = new Date().toDateString();
+      const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
+      if (rec.lastSign === today) { await send(token, chatId, `${user.first_name} 今天已经签过啦，猫条 ${rec.points} 根。`); return; }
+      const gain = 5 + Math.floor(Math.random() * 11);
+      rec.points += gain; rec.lastSign = today; rec.name = user.first_name;
+      store.points.set(key, rec);
+      await send(token, chatId, `签到成功！${user.first_name} +${gain} 根猫条，现在共 ${rec.points} 根。`);
+      return;
+    }
+    case "/rank": {
+      const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`))
+        .map(([, v]) => v).sort((x, y) => y.points - x.points).slice(0, 10);
+      await send(token, chatId, rows.length ? "猫条排行榜：\n" + rows.map((r, i) => `${i + 1}. ${r.name} ${r.points} 根`).join("\n") : "还没有人签到，用 /sign 第一个签吧。");
+      return;
+    }
+    case "/ask": {
+      const hit = FAQ.find(([re]) => re.test(arg || text));
+      await send(token, chatId, hit ? hit[1] : "这个问题我答不上来，看看 README：https://github.com/cheneva283-ops/pool-filter 或等管理员回复。");
+      return;
+    }
+    case "/draw": {
+      if (!admin) { await send(token, chatId, "抽奖只有管理员能开。"); return; }
+      const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`)).map(([, v]) => v);
+      if (!rows.length) { await send(token, chatId, "还没有签到过的群友，没法抽。"); return; }
+      const w = rows[Math.floor(Math.random() * rows.length)];
+      await send(token, chatId, `开奖啦！恭喜 ${w.name} 中奖，奖励 100 根猫条！`);
+      return;
+    }
+    case "/quiet": case "/unquiet": case "/out": case "/warn": {
+      if (!admin) { await send(token, chatId, "只有管理员能用这个命令。"); return; }
+      const t = targetUser(msg);
+      if (!t) { await send(token, chatId, "回复要处理的那条消息再发命令。"); return; }
+      if (cmd === "/quiet") {
+        const sec = parseDuration(arg);
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: t.id,
+          permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + sec });
+        await send(token, chatId, `已禁言 ${t.first_name} ${arg || "1h"}。`);
+      } else if (cmd === "/unquiet") {
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: t.id,
+          permissions: { can_send_messages: true, can_send_photos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+        await send(token, chatId, `已解除 ${t.first_name} 的禁言。`);
+      } else if (cmd === "/out") {
+        await tg(token, "banChatMember", { chat_id: chatId, user_id: t.id });
+        await tg(token, "unbanChatMember", { chat_id: chatId, user_id: t.id, only_if_banned: true });
+        await send(token, chatId, `已踢出 ${t.first_name}。`);
+      } else {
+        const n = (cfg.warns.get(t.id) || 0) + 1;
+        cfg.warns.set(t.id, n);
+        if (n >= 3) {
+          await tg(token, "banChatMember", { chat_id: chatId, user_id: t.id });
+          await send(token, chatId, `${t.first_name} 警告满 3 次，已踢出并封禁。`);
+        } else await send(token, chatId, `警告 ${t.first_name}（${n}/3），再犯踢出。`);
+      }
+      return;
+    }
+    case "/setwelcome": case "/setrules": {
+      if (!admin) { await send(token, chatId, "只有管理员能改。"); return; }
+      if (!arg) { await send(token, chatId, `用法：${cmd} 新内容`); return; }
+      if (cmd === "/setwelcome") cfg.welcome = arg; else cfg.rules = arg;
+      await send(token, chatId, "已更新。");
+      return;
+    }
+    case "/toggle": {
+      if (!admin) { await send(token, chatId, "只有管理员能改。"); return; }
+      const map = { captcha: "入群验证", antiflood: "防刷屏", antiad: "广告拦截" };
+      if (!map[arg]) { await send(token, chatId, "用法：/toggle captcha|antiflood|antiad"); return; }
+      cfg[arg] = !cfg[arg];
+      await send(token, chatId, `${map[arg]}已${cfg[arg] ? "开启" : "关闭"}。`);
+      return;
+    }
+    case "/stats": {
+      const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
+      await send(token, chatId, `本群成员 ${members.result ?? "?"} 人，签到过的群友 ${[...store.points.keys()].filter(k => k.startsWith(`${chatId}:`)).length} 人。`);
+      return;
+    }
+  }
+
+  if (!isGroup || admin) return;
+
+  // 防刷屏：10 秒内超过 6 条禁言 10 分钟
+  if (cfg.antiflood) {
+    const key = `${chatId}:${user.id}`, now = Date.now();
+    const arr = (store.flood.get(key) || []).filter(t => now - t < 10000);
+    arr.push(now); store.flood.set(key, arr);
+    if (arr.length > 6) {
+      await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
+        permissions: { can_send_messages: false }, until_date: Math.floor(now / 1000) + 600 });
+      await send(token, chatId, `${user.first_name} 刷屏，已禁言 10 分钟。`);
+      return;
+    }
+  }
+
+  // 广告拦截：分数>=4 删消息+警告，满 3 次踢
+  if (cfg.antiad) {
+    const { score, hits } = adScore(text);
+    if (score >= 4) {
+      await del(token, chatId, msg.message_id);
+      const n = (cfg.warns.get(user.id) || 0) + 1;
+      cfg.warns.set(user.id, n);
+      if (n >= 3) {
+        await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
+        await send(token, chatId, `${user.first_name} 多次发广告，已踢出并封禁。`);
+      } else {
+        await send(token, chatId, `${user.first_name}，广告消息已删除（警告 ${n}/3）。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}`);
+      }
+    }
+  }
+}
+
+module.exports = { handleUpdate, adScore, AD_WORDS };
