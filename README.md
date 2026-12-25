@@ -38,7 +38,8 @@
 - Netlify：`netlify/functions/webhook.js`
 - Vercel：`api/webhook.js`
 - Deno / Telegram Serverless 形态：`main.js`
-- Render / Railway / 自有服务器：`server.js`（`npm start`）
+- FadeHost 等常驻托管：`poll.js` 长轮询（`npm start`），不需要公网地址
+- Render / Railway / 自有服务器 webhook：`server.js`（`npm run webhook`）
 
 部署后把 webhook 指到你的地址即可。存储目前为内存版，Serverless 上线时换 SQLite 适配层。
 
