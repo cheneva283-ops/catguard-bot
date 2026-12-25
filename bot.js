@@ -93,7 +93,7 @@ function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
     welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
-    captcha: true, antiflood: true, antiad: true, warns: new Map(),
+    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(),
   });
   return store.groups.get(chatId);
 }
@@ -166,12 +166,38 @@ const FAQ = [
   [/慢|延迟|卡/, "延迟是筛选机拨号测的，含连接建立时间，实际用没那么夸张；免费志愿者节点速度别和付费机场比。"],
 ];
 
+
+// ---------- 菜单（Rose 式按钮） ----------
+const MENU = {
+  main: ["我是 catguard 猫猫守卫喵，点按钮看功能：", [
+    [{text:"签到积分",callback_data:"menu:sign"},{text:"群规欢迎",callback_data:"menu:rules"},{text:"客服问答",callback_data:"menu:ask"}],
+    [{text:"管理员",callback_data:"menu:admin"},{text:"防广告刷屏",callback_data:"menu:guard"},{text:"节点池",callback_data:"menu:pool"}],
+    [{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"}]]],
+  sign: ["签到积分喵：\n/sign 每日签到（连签有奖励）\n/me 我的猫条\n/rank 排行榜\n/draw 抽奖（管理员）", [[{text:"返回",callback_data:"menu:main"}]]],
+  rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
+  ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
+  admin: ["管理员命令（回复目标消息）喵：\n/quiet 10m|1h|1d 禁言 /unquiet 解禁\n/out 踢出 /warn 警告 /unwarn 清警告\n/settings 群设置 /stats 群统计 /id 查ID", [[{text:"返回",callback_data:"menu:main"}]]],
+  guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告词库 448 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
+  pool: ["节点池命令仅 pool-filter 监测群可用喵：\n/pool 池子概况\n/us 美国节点\n/fresh 池子新鲜度\n监测群：https://t.me/pool_filter_watch", [[{text:"返回",callback_data:"menu:main"}]]],
+};
+async function sendMenu(token, chatId, key) {
+  const [text, kb] = MENU[key] || MENU.main;
+  await send(token, chatId, text, { reply_markup: { inline_keyboard: kb } });
+}
+
 // ---------- 主处理 ----------
 async function handleUpdate(token, update) {
   // 入群验证按钮回调
   if (update.callback_query) {
     const cq = update.callback_query;
     const [tag, chatId, userId, val] = (cq.data || "").split(":");
+    if (tag === "menu") {
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id });
+      const [text, kb] = MENU[chatId] || MENU.main;
+      await tg(token, "editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text,
+        reply_markup: { inline_keyboard: kb } });
+      return;
+    }
     if (tag === "cap" && String(cq.from.id) === userId) {
       const key = `${chatId}:${userId}`;
       const p = store.pending.get(key);
@@ -231,8 +257,7 @@ async function handleUpdate(token, update) {
 
   switch (cmd) {
     case "/miao": case "/start": case "/help":
-      await send(token, chatId,
-        "我是 catguard 猫猫守卫，命令表喵：\n/sign 每日签到攒猫条\n/rank 猫条排行榜\n/rules 看群规\n/ask 关键词 客服问答\n/draw 抽奖（管理员）\n管理员：/quiet 禁言 /unquiet 解禁 /out 踢出 /warn 警告 /setwelcome /setrules /toggle 开关功能 /stats 群统计\n节点池命令 /pool /us /fresh 仅监测群可用喵");
+      await sendMenu(token, chatId, "main");
       return;
     case "/rules": await send(token, chatId, cfg.rules); return;
     case "/sign": {
@@ -240,10 +265,13 @@ async function handleUpdate(token, update) {
       const today = new Date().toDateString();
       const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
       if (rec.lastSign === today) { await send(token, chatId, `${user.first_name} 今天已经签过啦喵，猫条 ${rec.points} 根，明天再来。`); return; }
-      const gain = 5 + Math.floor(Math.random() * 11);
+      const yesterday = new Date(Date.now()-86400000).toDateString();
+      rec.streak = rec.lastSign === yesterday ? (rec.streak||1)+1 : 1;
+      const bonus = rec.streak >= 7 ? 10 : rec.streak >= 3 ? 5 : 0;
+      const gain = 5 + Math.floor(Math.random() * 11) + bonus;
       rec.points += gain; rec.lastSign = today; rec.name = user.first_name;
       store.points.set(key, rec);
-      await send(token, chatId, `签到成功喵！${user.first_name} +${gain} 根猫条，现在共 ${rec.points} 根，猫猫羡慕了 (≧▽≦)`);
+      await send(token, chatId, `签到成功喵！${user.first_name} +${gain} 根猫条（连续 ${rec.streak} 天${bonus?`，连签奖励 +${bonus}`:""}），现在共 ${rec.points} 根 (≧▽≦)`);
       return;
     }
     case "/rank": {
@@ -307,6 +335,57 @@ async function handleUpdate(token, update) {
       await send(token, chatId, `${map[arg]}已${cfg[arg] ? "开启" : "关闭"}喵。`);
       return;
     }
+    case "/me": {
+      const rec = store.points.get(`${chatId}:${user.id}`);
+      await send(token, chatId, rec ? `${user.first_name} 的猫条：${rec.points} 根，连续签到 ${rec.streak||1} 天喵。` : "还没签到过喵，用 /sign 开始攒猫条吧。");
+      return;
+    }
+    case "/id": {
+      const t2 = targetUser(msg) || user;
+      await send(token, chatId, `${t2.first_name} 的 ID：${t2.id}\n本群 ID：${chatId}`);
+      return;
+    }
+    case "/filter": {
+      if (!admin) { await send(token, chatId, "只有管理员能设关键词回复喵。"); return; }
+      const i = arg.indexOf(" ");
+      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复内容；/filters 看列表；/delfilter 关键词 删除"); return; }
+      cfg.filters.set(arg.slice(0,i), arg.slice(i+1));
+      await send(token, chatId, `关键词「${arg.slice(0,i)}」已设置喵，有人提到猫猫就自动回复。`);
+      return;
+    }
+    case "/filters": {
+      await send(token, chatId, cfg.filters.size ? "关键词列表：\n" + [...cfg.filters.keys()].map(k=>"• "+k).join("\n") : "还没设置关键词喵，管理员用 /filter 设置。");
+      return;
+    }
+    case "/delfilter": {
+      if (!admin) { await send(token, chatId, "只有管理员能删喵。"); return; }
+      await send(token, chatId, cfg.filters.delete(arg) ? `已删除关键词「${arg}」喵。` : "没找到这个关键词喵。");
+      return;
+    }
+    case "/note": {
+      if (!admin) { await send(token, chatId, "只有管理员能存笔记喵。"); return; }
+      const i = arg.indexOf(" ");
+      if (i < 0) { await send(token, chatId, "用法：/note 名字 内容；之后发 #名字 查看"); return; }
+      cfg.notes.set(arg.slice(0,i), arg.slice(i+1));
+      await send(token, chatId, `笔记「${arg.slice(0,i)}」存好啦喵，发 #${arg.slice(0,i)} 查看。`);
+      return;
+    }
+    case "/notes": {
+      await send(token, chatId, cfg.notes.size ? "笔记列表：\n" + [...cfg.notes.keys()].map(k=>"#"+k).join("\n") : "还没有笔记喵，管理员用 /note 存。");
+      return;
+    }
+    case "/unwarn": {
+      if (!admin) { await send(token, chatId, "只有管理员能用喵。"); return; }
+      const t3 = targetUser(msg);
+      if (!t3) { await send(token, chatId, "回复目标消息再发 /unwarn 喵。"); return; }
+      cfg.warns.delete(t3.id);
+      await send(token, chatId, `已清除 ${t3.first_name} 的警告喵，重新做人。`);
+      return;
+    }
+    case "/settings": {
+      await send(token, chatId, `本群设置喵：\n入群验证：${cfg.captcha?"开":"关"}\n防刷屏：${cfg.antiflood?"开":"关"}\n广告拦截：${cfg.antiad?"开":"关"}\n关键词回复：${cfg.filters.size} 个\n笔记：${cfg.notes.size} 个\n管理员用 /toggle 开关功能。`);
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       await send(token, chatId, `本群成员 ${members.result ?? "?"} 人，签到过的群友 ${[...store.points.keys()].filter(k => k.startsWith(`${chatId}:`)).length} 人。`);
@@ -314,6 +393,13 @@ async function handleUpdate(token, update) {
     }
   }
 
+  if (isGroup && text.startsWith("#") && cfg.notes.has(text.slice(1).trim())) {
+    await send(token, chatId, cfg.notes.get(text.slice(1).trim()));
+    return;
+  }
+  if (isGroup) {
+    for (const [k, v] of cfg.filters) if (text.includes(k)) { await send(token, chatId, v); break; }
+  }
   if (!isGroup || admin) return;
 
   // 防刷屏：10 秒内超过 6 条禁言 10 分钟
