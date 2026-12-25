@@ -34,7 +34,13 @@
 - `BOT_TOKEN` 机器人 token（BotFather 创建，填在托管平台环境变量里，不要写进代码）
 - `HOME_CHAT_ID` 节点池命令专属群的 chat id（可选）
 
-当前入口为 Netlify Functions（`netlify/functions/webhook.js`），核心逻辑在 `bot.js`，与托管平台解耦；Telegram Serverless 开通后换官方入口即可，核心不变。存储目前为内存版，Serverless 上线时换 SQLite 适配层。
+核心逻辑在 `bot.js`，与托管平台解耦，多平台入口任选：
+- Netlify：`netlify/functions/webhook.js`
+- Vercel：`api/webhook.js`
+- Deno / Telegram Serverless 形态：`main.js`
+- Render / Railway / 自有服务器：`server.js`（`npm start`）
+
+部署后把 webhook 指到你的地址即可。存储目前为内存版，Serverless 上线时换 SQLite 适配层。
 
 ## 隐私
 

@@ -1,0 +1,9 @@
+{
+  "name": "catguard-bot",
+  "version": "1.0.0",
+  "description": "原创 Telegram 群管机器人：自创命令、广告词库、签到积分、节点池专属命令",
+  "main": "bot.js",
+  "license": "MIT",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
