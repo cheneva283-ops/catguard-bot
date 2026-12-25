@@ -259,7 +259,8 @@ async function handleUpdate(token, update) {
 
   const cmd = (text.split(/\s+/)[0] || "").split("@")[0].toLowerCase();
   const arg = text.slice(text.split(/\s+/)[0].length).trim();
-  const admin = isGroup ? await isAdmin(token, chatId, user.id) : true;
+  const anonAdmin = isGroup && msg.sender_chat && String(msg.sender_chat.id) === String(chatId);
+  const admin = !isGroup || anonAdmin || await isAdmin(token, chatId, user.id);
 
   // 节点池专属命令
   if (["/pool", "/us", "/fresh"].includes(cmd)) {
