@@ -325,6 +325,7 @@ async function handleUpdate(token, update) {
     }
     if (tag === "forgive" || tag === "kicknow") {
       const gid = chatId, uid = userId;
+      if (!(await isAdmin(token, gid, cq.from.id))) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "？，这不是你能点的，再点我咬死你", show_alert: true }); return; }
       if (tag === "forgive") {
         await tg(token, "unbanChatMember", { chat_id: gid, user_id: uid, only_if_banned: true });
         await tg(token, "restrictChatMember", { chat_id: gid, user_id: uid, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
