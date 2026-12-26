@@ -377,7 +377,7 @@ async function handleUpdate(token, update) {
     return;
   }
 
-  const msg = update.message;
+  const msg = update.message || update.edited_message;
   if (!msg || !msg.chat) return;
   const chatId = msg.chat.id, user = msg.from || {};
   const isGroup = ["group", "supergroup"].includes(msg.chat.type);
@@ -538,7 +538,15 @@ async function handleUpdate(token, update) {
     }
     return;
   }
-  if (!text) return;
+  if (!text) {
+    // 贴纸/媒体刷屏也管：10秒6条禁言10分钟
+    if (isGroup && (msg.sticker || msg.animation) && !(await isAdmin(token, chatId, user.id))) {
+      const k = `flood:${chatId}:${user.id}`;
+      const arr = (store.flood.get(k) || []).filter(x => Date.now() - x < 10000); arr.push(Date.now()); store.flood.set(k, arr);
+      if (arr.length >= 6) { store.flood.set(k, []); await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id, until_date: Math.floor(Date.now()/1000)+600, permissions: { can_send_messages: false } }); await send(token, chatId, `${user.first_name} 贴纸刷屏喵，禁言 10 分钟。`); }
+    }
+    return;
+  }
 
   const cmd = (text.split(/\s+/)[0] || "").split("@")[0].toLowerCase();
   const arg = text.slice(text.split(/\s+/)[0].length).trim();
