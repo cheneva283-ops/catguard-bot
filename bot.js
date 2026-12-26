@@ -176,14 +176,22 @@ function parseDuration(s) {
 // ---------- 广告判定 ----------
 const EXTRA_WORDS = ['你妈', '你妈的', '去你妈', '操你妈', '日你妈', '你妈死了', '你妈炸了', '问候你全家', '他妈的', '妈的', '草泥马', '泥煤', '你妹', '我去年买了个表', '我去年买了个包', '素质三连', 'nmsl', 'nmd', 'tmd', 'cnm', 'cnmd', 'wcnm', 'wdnmd', 'wqnmlgb', 'mlgb', 'nmlgb', 'mmp', 'mdzz', 'fnmdp', 'gnm', 'lzsb', 's13', '2b', 'byd', '滚蛋', '去死', '闭嘴', '关你屁事', '你算老几', '脑残', '贱人', '婊子', '装逼', '屌丝', '白痴', '神经病', '混蛋', '王八蛋', '废物', '笨蛋', '傻瓜', '二货', '你有病', '丢脸', '坑人', '我靠', '我操', '卧槽', '靠'];
 AD_WORDS.push(...EXTRA_WORDS.filter(w=>!AD_WORDS.includes(w)));
+const AD_EXTRA = ['加微信', '私聊领福利', '代刷', '日赚', '刷单', '博彩', '引流', '加微', '兼职赚钱', '在家赚钱', '月入过万', '日入', '躺赚', '返利', '红包群', '彩票', '赌博', '赌场', '百家乐', '时时彩', '六合彩', ' usdt赚钱', 'usdt理财', '炒币带单', '带单', '跟单', '稳赚', '保本', '高收益', '空投领取', '免费领', '限时优惠', '点击链接', '私聊我', '加我', '联系客服', '代理加盟', '招代理', '一手货源', '批发价', '代购赚钱', '刷信誉', '刷粉丝', '刷播放', '买粉', '涨粉', '解封', '代实名', '卖号', '买号', '接码', '验证码平台', '机场推荐', '付费机场', 'vpn推荐', '梯子推荐', '翻墙软件', '成人视频', '约炮', '裸聊', '色情', '福利姬', '资源群', '看片', 'a片', '黄片', '同城约', '上门服务', '贷款秒批', '无抵押贷款', '信用卡套现', '花呗套现', '代开发票', '办证', '刻章', '假证', '枪支', '毒品', '迷药', '窃听', '定位跟踪', '开房记录', '户籍查询', '身份证查询'];
+AD_WORDS.splice(0,0,...AD_EXTRA.filter(w=>!AD_WORDS.includes(w)));
 const PROFANITY_START = AD_WORDS.indexOf("傻逼");
 function adScore(text) {
   let score = 0; const hits = [];
-  const t = (text || "").toLowerCase();
+  const raw = (text || "").replace(/[\u{1F1E6}-\u{1F1FF}]/gu, c => String.fromCharCode(97 + c.codePointAt(0) - 0x1F1E6))
+    .replace(/[\u{1F130}-\u{1F149}\u{1F150}-\u{1F159}\u{1F160}-\u{1F169}]/gu, c => String.fromCharCode(97 + ((c.codePointAt(0) - 0x1F130) % 26)));
+  const t = raw.toLowerCase().normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF\u2060]/g, "")
+    .replace(/[\s\p{Extended_Pictographic}\uFE0F\u20E3·•・._\-*#@!！?？,，、:：;；|/\\()（）【】\[\]{}<>《》"'`~～]/gu, "");
   AD_WORDS.forEach((w, i) => { if (t.includes(w.toLowerCase())) { score += i >= PROFANITY_START ? 4 : 2; hits.push(w); } });
   if (LINK_RE.test(text)) score += 2;
   if (CONTACT_RE.test(text)) score += 3;
   if (PHONE_RE.test(text)) score += 3;
+  const emojiCount = ((text || "").match(/\p{Extended_Pictographic}/gu) || []).length;
+  if (emojiCount >= 8) score += 2;
   return { score, hits };
 }
 
