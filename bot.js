@@ -98,7 +98,7 @@ const DATA_FILE = process.env.DATA_FILE || "./catguard-data.json";
 const store = {
   groups: new Map(), points: new Map(), flood: new Map(), pending: new Map(),
   joined: new Map(), // chatId:userId -> 入群时间戳
-  recent: new Map(), // chatId:userId -> 最近消息文本（重复检测）
+  recent: new Map(), filterCd: new Map(), // 关键词回复冷却
 };
 function saveStore() {
   try {
@@ -397,7 +397,7 @@ async function handleUpdate(token, update) {
     case "/filter": {
       if (!admin) { await send(token, chatId, "只有管理员能设关键词回复喵。"); return; }
       const i = arg.indexOf(" ");
-      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复内容；/filters 看列表；/delfilter 关键词 删除"); return; }
+      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复（包含触发，60秒冷却，{name}代名字）；/filter =关键词 回复（完全一致才触发）；/filters 列表；/delfilter 关键词 删除"); return; }
       cfg.filters.set(arg.slice(0,i), arg.slice(i+1));
       await send(token, chatId, `关键词「${arg.slice(0,i)}」已设置喵，有人提到猫猫就自动回复。`);
       return;
@@ -504,8 +504,16 @@ async function handleUpdate(token, update) {
     await send(token, chatId, cfg.notes.get(text.slice(1).trim()));
     return;
   }
-  if (isGroup) {
-    for (const [k, v] of cfg.filters) if (text.includes(k)) { await send(token, chatId, v); break; }
+  if (isGroup && !text.startsWith("/")) {
+    for (const [k, v] of cfg.filters) {
+      const exact = k.startsWith("=") ? text === k.slice(1) : text.includes(k);
+      if (!exact) continue;
+      const cdKey = `${chatId}:${k}`;
+      if (Date.now() - (store.filterCd.get(cdKey) || 0) < 60000) break;
+      store.filterCd.set(cdKey, Date.now());
+      await send(token, chatId, v.replaceAll("{name}", user.first_name || "群友"));
+      break;
+    }
   }
   if (isGroup && cfg.afk.has(user.id) && cmd !== "/afk") { cfg.afk.delete(user.id); await send(token, chatId, `欢迎回来 ${user.first_name} 喵，AFK 已解除。`); }
   if (isGroup) { cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.msgs++; }
