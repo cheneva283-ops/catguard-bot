@@ -114,7 +114,7 @@ const store = {
 };
 function saveStore() {
   try {
-    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {} };
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {} };
     for (const [id, c] of store.groups) data.groups[id] = { ...c,
       warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
       notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
@@ -126,7 +126,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
     for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
-    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {};
+    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {};
     for (const [id, c] of Object.entries(data.groups || {})) {
       store.groups.set(isNaN(+id) ? id : +id, { ...c,
         warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
@@ -662,7 +662,8 @@ async function handleUpdate(token, update) {
     case "/mywarns": {
       const n = cfg.warns.get(user.id) || 0;
       const rec = store.points.get(`${chatId}:${user.id}`);
-      await send(token, chatId, `${user.first_name}：警告 ${n}/3，猫条 ${rec ? rec.points : 0} 根喵。`);
+      const pr = (store.punishments || {})[`${chatId}:${user.id}`];
+      await send(token, chatId, `${user.first_name}（ID ${user.id}）：警告 ${n}/3，猫条 ${rec ? rec.points : 0} 根，累计惩罚 ${pr ? pr.count : 0} 次${pr ? `，上次：${pr.lastLevel}` : ""}喵。`);
       return;
     }
     case "/purge": {
@@ -811,6 +812,14 @@ async function handleUpdate(token, update) {
       store.points.set(key, rec);
       cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.violations++;
       cfg.log = cfg.log || []; cfg.log.push({ time: new Date().toISOString(), type: "违规", from: "catguard", target: user.first_name, text: hits.slice(0,3).join("、") });
+      store.punishments = store.punishments || {};
+      const pk = `${chatId}:${user.id}`;
+      const level = (rec.points < -50 || n >= 3) ? "踢出封禁" : n === 2 ? "禁言1小时" : rec.points < 0 ? "禁言10分钟" : "警告扣分";
+      const pr = store.punishments[pk] || { userId: user.id, name: user.first_name, count: 0, history: [] };
+      pr.count++; pr.name = user.first_name; pr.lastLevel = level; pr.lastTime = new Date().toISOString();
+      pr.history.push({ time: pr.lastTime, level, score, deduct, warns: n, hits: hits.slice(0,3) });
+      if (pr.history.length > 20) pr.history = pr.history.slice(-20);
+      store.punishments[pk] = pr;
       if (cfg.log.length > 100) cfg.log = cfg.log.slice(-100);
       saveStore();
       if (rec.points < -50 || n >= 3) {
