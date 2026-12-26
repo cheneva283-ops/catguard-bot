@@ -153,13 +153,15 @@ async function poolText(kind) {
       fetch(OVPN_URL).then(r => r.json()).catch(() => null),
     ]);
     const s = a.stats || a;
-    const ageMin = Math.round((Date.now() - new Date(a.generated_at).getTime()) / 60000);
+    const ageMin = Math.round((Date.now() - new Date(a.generated_at.replace(" UTC", "Z").replace(" ", "T")).getTime()) / 60000);
+    const usNodes = (a.nodes || []).filter(n => n.country === "US" && n.residential);
     if (kind === "us") {
-      const us = s.us_residential ?? s.us ?? 0;
-      return us > 0 ? `美国住宅现在有 ${us} 个，刷新订阅就能用。` : "美国住宅现在是 0，志愿者太少，等下一轮刷新再看，先用日韩住宅顶一下。";
+      return usNodes.length > 0
+        ? `美国住宅现在有 ${usNodes.length} 个（${usNodes.map(n => n.city || "US").join("、")}），刷新订阅就能用喵。`
+        : "美国住宅现在是 0，志愿者太少，等下一轮刷新再看，先用日韩住宅顶一下。";
     }
     if (kind === "fresh") return `节点池 ${ageMin} 分钟前刷新的。`;
-    let out = `节点池状态（${ageMin} 分钟前刷新）\nSSTP：成功 ${s.success ?? "?"}，住宅估计 ${s.residential ?? "?"}，美国住宅 ${s.us_residential ?? 0}，导出 ${s.exported ?? "?"} 行`;
+    let out = `节点池状态（${ageMin} 分钟前刷新）\nSSTP：成功 ${s.success ?? "?"}，住宅估计 ${s.residential_est ?? "?"}，美国住宅 ${usNodes.length}，导出 ${s.exported_nodes ?? "?"} 行`;
     if (b) out += `\nOpenVPN：存活 ${b.live}，住宅估计 ${b.residential_est}，导出 ${b.exported} 个`;
     out += `\n状态页：https://cheneva283-ops.github.io/pool-filter/`;
     return out;
