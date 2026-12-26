@@ -141,7 +141,7 @@ function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
     welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
-    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(), newbieHours: 24, log: [], daily: null, title: "", seen: false, adminChecked: false, stats: { msgs: 0, joins: 0, violations: 0 },
+    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(), newbieHours: 24, log: [], daily: null, title: "", seen: false, adminChecked: false, antiraid: true, cleanService: false, blockwords: [], joins: [], stats: { msgs: 0, joins: 0, violations: 0 },
   });
   return store.groups.get(chatId);
 }
@@ -308,11 +308,20 @@ async function handleUpdate(token, update) {
   }
 
   // 新人入群
+  if (msg.new_chat_members || msg.left_chat_member) {
+    const c0 = groupCfg(chatId);
+    if (c0.cleanService) await del(token, chatId, msg.message_id);
+  }
   if (msg.new_chat_members) {
     for (const m of msg.new_chat_members) {
       if (m.is_bot) continue;
       store.joined.set(`${chatId}:${m.id}`, Date.now());
       cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.joins++;
+      cfg.joins = (cfg.joins || []).filter(x => Date.now() - x < 60000); cfg.joins.push(Date.now());
+      if (cfg.antiraid && cfg.joins.length >= 5) {
+        await tg(token, "setChatPermissions", { chat_id: chatId, permissions: { can_send_messages: false } });
+        await send(token, chatId, "检测到批量入群喵，临时全员禁言防爆破，管理员发 /unlock 解除。");
+      }
       await send(token, chatId, cfg.welcome.replaceAll("{name}", m.first_name || "新朋友").replaceAll("{group}", msg.chat.title || "本群").replaceAll("{rules}", cfg.rules));
       if (cfg.captcha && isGroup) {
         const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
@@ -442,7 +451,7 @@ async function handleUpdate(token, update) {
     case "/filter": {
       if (!admin) { await send(token, chatId, "只有管理员能设关键词回复喵。"); return; }
       const i = arg.indexOf(" ");
-      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复（包含触发，每次都回复，{name}代名字）；/filter =关键词 回复（完全一致才触发）；/filters 列表；/delfilter 关键词 删除"); return; }
+      if (i < 0) { await send(token, chatId, "关键词回复设置喵，举例：\n/filter 你好 你好呀{name}\n之后群里有人发「你好」机器人就回「你好呀+他的名字」，每次都回。\n/filters 看已设的，/delfilter 你好 删除。"); return; }
       cfg.filters.set(arg.slice(0,i), arg.slice(i+1));
       await send(token, chatId, `关键词「${arg.slice(0,i)}」已设置喵，有人提到猫猫就自动回复。`);
       return;
@@ -588,6 +597,25 @@ async function handleUpdate(token, update) {
     case "/groups": {
       const rows = [...store.groups.entries()].filter(([, c]) => c.seen);
       await send(token, chatId, rows.length ? "猫猫监控的群喵：\n" + rows.map(([id, c], i) => `${i + 1}. ${c.title || id}（${id}）`).join("\n") : "还没记录到群喵，把我拉进群说话就记录啦。");
+      return;
+    }
+    case "/unlock": {
+      if (!admin) { await send(token, chatId, "只有管理员能解除喵。"); return; }
+      await tg(token, "setChatPermissions", { chat_id: chatId, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_documents: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+      cfg.joins = []; saveStore();
+      await send(token, chatId, "已解除全员禁言喵。");
+      return;
+    }
+    case "/blockword": {
+      if (!admin) { await send(token, chatId, "只有管理员能加黑名单词喵。"); return; }
+      if (!arg) { await send(token, chatId, `本群黑名单词：${(cfg.blockwords||[]).join("、") || "无"}。用法 /blockword 词`); return; }
+      cfg.blockwords = cfg.blockwords || []; if (!cfg.blockwords.includes(arg)) cfg.blockwords.push(arg);
+      saveStore(); await send(token, chatId, `已加黑名单词「${arg}」喵，出现就删+扣分。`);
+      return;
+    }
+    case "/export": {
+      if (!admin) { await send(token, chatId, "只有管理员能导出喵。"); return; }
+      await send(token, chatId, "本群配置喵：\n" + JSON.stringify({welcome:cfg.welcome,rules:cfg.rules,filters:[...cfg.filters],notes:[...cfg.notes],blockwords:cfg.blockwords}, null, 1).slice(0,3500));
       return;
     }
     case "/stats": {
