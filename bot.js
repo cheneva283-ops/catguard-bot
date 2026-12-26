@@ -114,7 +114,7 @@ const store = {
 };
 function saveStore() {
   try {
-    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined) };
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {} };
     for (const [id, c] of store.groups) data.groups[id] = { ...c,
       warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
       notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
@@ -126,6 +126,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
     for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
+    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {};
     for (const [id, c] of Object.entries(data.groups || {})) {
       store.groups.set(isNaN(+id) ? id : +id, { ...c,
         warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
