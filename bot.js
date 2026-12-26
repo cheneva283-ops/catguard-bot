@@ -742,6 +742,43 @@ async function handleUpdate(token, update) {
       await send(token, chatId, `讨论群入口喵，点进去发送入群申请，机器人会私聊你答问卷：${r2.ok ? r2.result.invite_link : "生成失败"}`);
       return;
     }
+    case "/pinhelp": {
+      if (!admin) { await send(token, chatId, "只有管理员能发置顶说明喵。"); return; }
+      const text2 = `CatGuard 群管机器人使用说明
+
+私聊 @cat_group_guard_bot：
+/join 申请入群问卷
+/panel 私聊管群面板
+/mywarns 查看各群警告记录
+
+群里常用：
+/miao 菜单（按钮点选）
+/sign 每日签到攒猫条
+/rank 猫条排行榜 /top 连签榜
+/me 我的猫条 /gift 送猫条（回复对方）
+/rules 看群规 /ask 客服问答
+/dice 掷骰子 /coin 抛硬币 /afk 暂时离开
+/report 举报（回复违规消息）/id 查ID
+
+管理员：
+/quiet 禁言 /unquiet 解禁
+/out 踢出 /ban 封禁 /unban 解封
+/warn 警告 /unwarn 撤销警告
+/pin 置顶 /unpin 取消置顶
+/purge 清屏 /slowmode 慢速模式
+/filter 关键词回复 /filters 列表 /delfilter 删除
+/note 笔记 /notes 列表
+/setwelcome 欢迎语 /setrules 群规
+/settings 设置 /toggle 开关功能
+/blockword 黑名单词 /daily 定时消息
+/newbie 新人限制 /log 日志 /stats 统计
+/export 导出配置 /unlock 解除全员禁言
+
+防护：广告骂人自动拦截扣猫条，阶梯禁言踢人，刷屏禁言，批量入群防爆破。`;
+      const r = await send(token, chatId, text2);
+      if (r.ok) await tg(token, "pinChatMessage", { chat_id: chatId, message_id: r.result.message_id });
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       const st = cfg.stats || { msgs: 0, joins: 0, violations: 0 };
