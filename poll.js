@@ -1,5 +1,5 @@
 // 轮询入口（FadeHost 等常驻托管）：长轮询 getUpdates，不需要公网地址
-const { handleUpdate } = require("./bot.js");
+const { handleUpdate, checkDaily } = require("./bot.js");
 const token = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
 if (!token) { console.error("BOT_TOKEN not set"); process.exit(1); }
 let offset = 0;
@@ -20,6 +20,7 @@ fetch(`https://api.telegram.org/bot${token}/setMyCommands`,{method:"POST",header
  {command:"draw",description:"抽奖（管理员）"},{command:"stats",description:"群统计（管理员）"},
  {command:"quiet",description:"禁言（管理员）"},{command:"unquiet",description:"解禁（管理员）"},
  {command:"out",description:"踢出（管理员）"},{command:"warn",description:"警告（管理员）"},
- {command:"toggle",description:"开关功能（管理员）"},{command:"me",description:"我的猫条"},{command:"settings",description:"群设置"},{command:"filters",description:"关键词列表"},{command:"notes",description:"笔记列表"},{command:"id",description:"查ID"},{command:"dice",description:"掷骰子"},{command:"coin",description:"抛硬币"},{command:"afk",description:"暂时离开"},{command:"help",description:"帮助菜单"}]})}).catch(()=>{});
+ {command:"toggle",description:"开关功能（管理员）"},{command:"me",description:"我的猫条"},{command:"settings",description:"群设置"},{command:"filters",description:"关键词列表"},{command:"notes",description:"笔记列表"},{command:"id",description:"查ID"},{command:"dice",description:"掷骰子"},{command:"coin",description:"抛硬币"},{command:"afk",description:"暂时离开"},{command:"help",description:"帮助菜单"},{command:"report",description:"举报（回复消息）"},{command:"log",description:"管理员日志"},{command:"daily",description:"每日定时消息（管理员）"},{command:"newbie",description:"新人限制（管理员）"}]})}).catch(()=>{});
+setInterval(() => checkDaily(token).catch(() => {}), 60000);
 console.log("catguard-bot polling...");
 loop();

@@ -92,18 +92,44 @@ const LINK_RE = /(https?:\/\/|www\.|t\.me\/|telegram\.me\/|bit\.ly|tinyurl|[\w-]
 const CONTACT_RE = /(微信|vx|v信|威信|qq|扣扣|企鹅号|电话|手机|whatsapp|line|skype)[:：\s]*[a-zA-Z0-9_-]{5,}/i;
 const PHONE_RE = /1[3-9]\d{9}/;
 
-// ---------- 存储（内存版；Serverless 上线时换 SQLite 适配层） ----------
+// ---------- 存储（JSON 文件持久化，重启不丢；DATA_FILE 可改路径） ----------
+const fs = require("fs");
+const DATA_FILE = process.env.DATA_FILE || "./catguard-data.json";
 const store = {
-  groups: new Map(),   // chatId -> {welcome, rules, captcha, antiflood, antiad, warns:Map}
-  points: new Map(),   // chatId:userId -> {name, points, lastSign}
-  flood: new Map(),    // chatId:userId -> [timestamps]
-  pending: new Map(),  // chatId:userId -> {answer, expires}
+  groups: new Map(), points: new Map(), flood: new Map(), pending: new Map(),
+  joined: new Map(), // chatId:userId -> 入群时间戳
+  recent: new Map(), // chatId:userId -> 最近消息文本（重复检测）
 };
+function saveStore() {
+  try {
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined) };
+    for (const [id, c] of store.groups) data.groups[id] = { ...c,
+      warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
+      notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
+    fs.writeFileSync(DATA_FILE, JSON.stringify(data));
+  } catch {}
+}
+function loadStore() {
+  try {
+    const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+    for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
+    for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
+    for (const [id, c] of Object.entries(data.groups || {})) {
+      store.groups.set(isNaN(+id) ? id : +id, { ...c,
+        warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
+        filters: new Map(Object.entries(c.filters || {})),
+        notes: new Map(Object.entries(c.notes || {})),
+        afk: new Map(Object.entries(c.afk || {}).map(([k, v]) => [+k, v])) });
+    }
+  } catch {}
+}
+loadStore();
+setInterval(saveStore, 30000).unref?.();
 function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
     welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
-    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(),
+    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(), newbieHours: 24, log: [], daily: null, stats: { msgs: 0, joins: 0, violations: 0 },
   });
   return store.groups.get(chatId);
 }
@@ -190,7 +216,7 @@ const MENU = {
   rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
   ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
   admin: ["管理员命令（回复目标消息）喵：\n/quiet 禁言 /unquiet 解禁 /out 踢出\n/ban 封禁 /unban 解封 /warn 警告 /unwarn 清警告\n/pin 置顶 /unpin 取消 /toggle 开关（含 lockLinks 链接锁定）\n/settings 群设置 /stats 统计\n娱乐：/dice 掷骰 /coin 硬币 /afk 离开", [[{text:"返回",callback_data:"menu:main"}]]],
-  guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告词库 448 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
+  guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告+骂人词库 528 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
   pool: ["节点池命令仅 pool-filter 监测群可用喵：\n/pool 池子概况\n/us 美国节点\n/fresh 池子新鲜度\n监测群：https://t.me/pool_filter_watch", [[{text:"返回",callback_data:"menu:main"}]]],
 };
 async function sendMenu(token, chatId, key) {
@@ -243,7 +269,9 @@ async function handleUpdate(token, update) {
   if (msg.new_chat_members) {
     for (const m of msg.new_chat_members) {
       if (m.is_bot) continue;
-      await send(token, chatId, cfg.welcome.replace("{name}", m.first_name || "新朋友"));
+      store.joined.set(`${chatId}:${m.id}`, Date.now());
+      cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.joins++;
+      await send(token, chatId, cfg.welcome.replaceAll("{name}", m.first_name || "新朋友").replaceAll("{group}", msg.chat.title || "本群").replaceAll("{rules}", cfg.rules));
       if (cfg.captcha && isGroup) {
         const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
         store.pending.set(`${chatId}:${m.id}`, { answer: a + b, expires: Date.now() + 300000 });
@@ -289,7 +317,7 @@ async function handleUpdate(token, update) {
       const bonus = rec.streak >= 7 ? 10 : rec.streak >= 3 ? 5 : 0;
       const gain = 5 + Math.floor(Math.random() * 11) + bonus;
       rec.points += gain; rec.lastSign = today; rec.name = user.first_name;
-      store.points.set(key, rec);
+      store.points.set(key, rec); saveStore();
       await send(token, chatId, `签到成功喵！${user.first_name} +${gain} 根猫条（连续 ${rec.streak} 天${bonus?`，连签奖励 +${bonus}`:""}），现在共 ${rec.points} 根 (≧▽≦)`);
       return;
     }
@@ -308,8 +336,10 @@ async function handleUpdate(token, update) {
       if (!admin) { await send(token, chatId, "抽奖只有管理员能开喵。"); return; }
       const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`)).map(([, v]) => v);
       if (!rows.length) { await send(token, chatId, "还没有签到过的群友，没法抽喵。"); return; }
-      const w = rows[Math.floor(Math.random() * rows.length)];
-      await send(token, chatId, `开奖啦喵！恭喜 ${w.name} 中奖，奖励 100 根猫条！(≧▽≦)`);
+      const entries = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`));
+      const [wk, w] = entries[Math.floor(Math.random() * entries.length)];
+      w.points += 100; store.points.set(wk, w); saveStore();
+      await send(token, chatId, `开奖啦喵！恭喜 ${w.name} 中奖，+100 根猫条已到账，现在共 ${w.points} 根！(≧▽≦)`);
       return;
     }
     case "/quiet": case "/unquiet": case "/out": case "/warn": {
@@ -429,9 +459,43 @@ async function handleUpdate(token, update) {
     }
     case "/dice": await send(token, chatId, `${user.first_name} 掷出 ${1+Math.floor(Math.random()*6)} 点喵！`); return;
     case "/coin": await send(token, chatId, `${user.first_name} 抛硬币：${Math.random()<0.5?"正面":"反面"}喵！`); return;
+    case "/report": {
+      const t5 = targetUser(msg);
+      if (!t5) { await send(token, chatId, "回复要举报的消息再发 /report 喵。"); return; }
+      cfg.log = cfg.log || [];
+      cfg.log.push({ time: new Date().toISOString(), type: "举报", from: user.first_name, target: t5.first_name, text: (msg.reply_to_message.text || "").slice(0, 100) });
+      saveStore();
+      await send(token, chatId, `举报已记录喵，管理员用 /log 查看。被举报：${t5.first_name}`);
+      return;
+    }
+    case "/log": {
+      if (!admin) { await send(token, chatId, "只有管理员能看日志喵。"); return; }
+      const rows = (cfg.log || []).slice(-10);
+      await send(token, chatId, rows.length ? "最近日志：\n" + rows.map(r => `${r.time.slice(5,16).replace("T"," ")} [${r.type}] ${r.from} -> ${r.target} ${r.text || ""}`).join("\n") : "暂无日志喵。");
+      return;
+    }
+    case "/daily": {
+      if (!admin) { await send(token, chatId, "只有管理员能设定时消息喵。"); return; }
+      if (!arg) { await send(token, chatId, cfg.daily ? `当前每日消息（${cfg.daily.time}）：${cfg.daily.text}\n取消：/daily off` : "用法：/daily 09:00 消息内容；取消 /daily off"); return; }
+      if (arg === "off") { cfg.daily = null; saveStore(); await send(token, chatId, "每日消息已取消喵。"); return; }
+      const m2 = /^(\d{1,2}:\d{2})\s+(.+)$/.exec(arg);
+      if (!m2) { await send(token, chatId, "用法：/daily 09:00 消息内容"); return; }
+      cfg.daily = { time: m2[1], text: m2[2], lastSent: "" }; saveStore();
+      await send(token, chatId, `每日 ${m2[1]} 自动发送已设置喵。`);
+      return;
+    }
+    case "/newbie": {
+      if (!admin) { await send(token, chatId, "只有管理员能改喵。"); return; }
+      const h = parseInt(arg);
+      if (isNaN(h) || h < 0) { await send(token, chatId, `新人限制当前 ${cfg.newbieHours ?? 24} 小时（期内不能发链接/媒体）。用法：/newbie 小时数，0 关闭`); return; }
+      cfg.newbieHours = h; saveStore();
+      await send(token, chatId, `新人限制已设为 ${h} 小时喵。`);
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
-      await send(token, chatId, `本群成员 ${members.result ?? "?"} 人，签到过的群友 ${[...store.points.keys()].filter(k => k.startsWith(`${chatId}:`)).length} 人。`);
+      const st = cfg.stats || { msgs: 0, joins: 0, violations: 0 };
+      await send(token, chatId, `本群统计喵：成员 ${members.result ?? "?"} 人，签到群友 ${[...store.points.keys()].filter(k => k.startsWith(`${chatId}:`)).length} 人，累计消息 ${st.msgs} 条，新人 ${st.joins} 人，违规拦截 ${st.violations} 次。`);
       return;
     }
   }
@@ -444,7 +508,22 @@ async function handleUpdate(token, update) {
     for (const [k, v] of cfg.filters) if (text.includes(k)) { await send(token, chatId, v); break; }
   }
   if (isGroup && cfg.afk.has(user.id) && cmd !== "/afk") { cfg.afk.delete(user.id); await send(token, chatId, `欢迎回来 ${user.first_name} 喵，AFK 已解除。`); }
+  if (isGroup) { cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.msgs++; }
   if (!isGroup || admin) return;
+  // 新人限制：入群 newbieHours 内不能发链接/媒体
+  const joinedAt = store.joined.get(`${chatId}:${user.id}`);
+  if (joinedAt && (cfg.newbieHours ?? 24) > 0 && Date.now() - joinedAt < (cfg.newbieHours ?? 24) * 3600000) {
+    if (LINK_RE.test(text) || msg.photo || msg.video || msg.document) {
+      await del(token, chatId, msg.message_id);
+      await send(token, chatId, `${user.first_name} 是新人喵，入群 ${cfg.newbieHours ?? 24} 小时内不能发链接/媒体，先聊聊天吧。`);
+      return;
+    }
+  }
+  // 转发拦截（广告号常用）
+  if (msg.forward_origin || msg.forward_from || msg.forward_from_chat) {
+    const { score } = adScore(text);
+    if (score >= 2) { await del(token, chatId, msg.message_id); await send(token, chatId, `${user.first_name}，转发广告已删喵。`); return; }
+  }
   if (cfg.lockLinks && /(https?:\/\/|t\.me\/|www\.)/i.test(text)) {
     await del(token, chatId, msg.message_id);
     await send(token, chatId, `${user.first_name}，本群锁定链接，消息已删喵。`);
@@ -456,6 +535,16 @@ async function handleUpdate(token, update) {
     const key = `${chatId}:${user.id}`, now = Date.now();
     const arr = (store.flood.get(key) || []).filter(t => now - t < 10000);
     arr.push(now); store.flood.set(key, arr);
+    const prev = store.recent.get(key) || [];
+    prev.push(text); if (prev.length > 3) prev.shift();
+    store.recent.set(key, prev);
+    if (text.length > 2 && prev.length === 3 && prev.every(x => x === text)) {
+      await del(token, chatId, msg.message_id);
+      await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
+        permissions: { can_send_messages: false }, until_date: Math.floor(now / 1000) + 600 });
+      await send(token, chatId, `${user.first_name} 重复刷同一句话，禁言 10 分钟喵。`);
+      return;
+    }
     if (arr.length > 6) {
       await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
         permissions: { can_send_messages: false }, until_date: Math.floor(now / 1000) + 600 });
@@ -476,6 +565,10 @@ async function handleUpdate(token, update) {
       const deduct = score * 10;
       rec.points -= deduct; rec.name = user.first_name;
       store.points.set(key, rec);
+      cfg.stats = cfg.stats || { msgs: 0, joins: 0, violations: 0 }; cfg.stats.violations++;
+      cfg.log = cfg.log || []; cfg.log.push({ time: new Date().toISOString(), type: "违规", from: "catguard", target: user.first_name, text: hits.slice(0,3).join("、") });
+      if (cfg.log.length > 100) cfg.log = cfg.log.slice(-100);
+      saveStore();
       if (rec.points < -50 || n >= 3) {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
         await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），已踢出并封禁喵！`);
@@ -494,4 +587,16 @@ async function handleUpdate(token, update) {
   }
 }
 
-module.exports = { handleUpdate, adScore, AD_WORDS };
+// 每日定时消息检查（poll.js 每分钟调用）
+async function checkDaily(token) {
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  const today = now.toDateString();
+  for (const [chatId, cfg] of store.groups) {
+    if (cfg.daily && cfg.daily.time === hhmm && cfg.daily.lastSent !== today) {
+      cfg.daily.lastSent = today; saveStore();
+      await send(token, chatId, cfg.daily.text);
+    }
+  }
+}
+module.exports = { handleUpdate, adScore, AD_WORDS, checkDaily, saveStore };
