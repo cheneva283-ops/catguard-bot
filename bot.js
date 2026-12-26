@@ -114,7 +114,7 @@ const store = {
 };
 function saveStore() {
   try {
-    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {}, appeals: store.appeals || {}, appealPending: store.appealPending || {} };
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {}, appeals: store.appeals || {}, appealPending: store.appealPending || {}, appealCount: store.appealCount || {} };
     for (const [id, c] of store.groups) data.groups[id] = { ...c,
       warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
       notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
@@ -126,7 +126,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
     for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
-    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {}; store.appeals = data.appeals || {}; store.appealPending = data.appealPending || {};
+    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {}; store.appeals = data.appeals || {}; store.appealPending = data.appealPending || {}; store.appealCount = data.appealCount || {};
     for (const [id, c] of Object.entries(data.groups || {})) {
       store.groups.set(isNaN(+id) ? id : +id, { ...c,
         warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
@@ -407,10 +407,20 @@ async function handleUpdate(token, update) {
       await send(token, ap.gid, `申诉待人工审核：${user.first_name}（ID ${user.id}）：${ans}，管理员可用 /approveappeal ${user.id} 通过。`);
       return;
     }
+    store.appealCount = store.appealCount || {};
+    const ack = `${ap.gid}:${user.id}`;
+    store.appealCount[ack] = (store.appealCount[ack] || 0) + 1;
+    if (store.appealCount[ack] >= 2) {
+      store.appealPending = store.appealPending || {}; store.appealPending[ack] = { name: user.first_name, reason: "第二次申诉，需人工", time: Date.now() };
+      saveStore();
+      await send(token, chatId, "这是第二次申诉喵，已转人工审核。", { reply_markup: { remove_keyboard: true } });
+      await send(token, ap.gid, `第二次申诉待人工审核：${user.first_name}（ID ${user.id}），管理员可用 /approveappeal ${user.id} 通过。`);
+      return;
+    }
     await tg(token, "unbanChatMember", { chat_id: ap.gid, user_id: user.id, only_if_banned: true });
     await tg(token, "restrictChatMember", { chat_id: ap.gid, user_id: user.id, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
     saveStore();
-    await send(token, chatId, "申诉通过喵，已解封/解除禁言。文明交流哦。");
+    await send(token, chatId, "申诉通过喵，已解封/解除禁言。文明交流哦。", { reply_markup: { remove_keyboard: true } });
     return;
   }
   if (!isGroup && store.joinQuiz && store.joinQuiz[user.id] && text && !text.startsWith("/")) {
