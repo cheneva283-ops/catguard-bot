@@ -174,6 +174,8 @@ function parseDuration(s) {
 }
 
 // ---------- 广告判定 ----------
+const EXTRA_WORDS = ['你妈', '你妈的', '去你妈', '操你妈', '日你妈', '你妈死了', '你妈炸了', '问候你全家', '他妈的', '妈的', '草泥马', '泥煤', '你妹', '我去年买了个表', '我去年买了个包', '素质三连', 'nmsl', 'nmd', 'tmd', 'cnm', 'cnmd', 'wcnm', 'wdnmd', 'wqnmlgb', 'mlgb', 'nmlgb', 'mmp', 'mdzz', 'fnmdp', 'gnm', 'lzsb', 's13', '2b', 'byd', '滚蛋', '去死', '闭嘴', '关你屁事', '你算老几', '脑残', '贱人', '婊子', '装逼', '屌丝', '白痴', '神经病', '混蛋', '王八蛋', '废物', '笨蛋', '傻瓜', '二货', '你有病', '丢脸', '坑人', '我靠', '我操', '卧槽', '靠'];
+AD_WORDS.push(...EXTRA_WORDS.filter(w=>!AD_WORDS.includes(w)));
 const PROFANITY_START = AD_WORDS.indexOf("傻逼");
 function adScore(text) {
   let score = 0; const hits = [];
