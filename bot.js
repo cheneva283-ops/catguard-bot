@@ -338,6 +338,22 @@ async function handleUpdate(token, update) {
       }
       return;
     }
+    if (tag === "dose" || tag === "discharge") {
+      const gid = chatId, uid = userId;
+      if (String(cq.from.id) === uid && tag === "dose") { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "自己不能给自己加药喵", show_alert: true }); return; }
+      if (tag === "dose") {
+        if (await isAdmin(token, gid, uid)) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "管理员免疫喵", show_alert: true }); return; }
+        await tg(token, "restrictChatMember", { chat_id: gid, user_id: uid, until_date: Math.floor(Date.now()/1000)+300, permissions: { can_send_messages: false } });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "加大药量 +5 分钟喵" });
+        await send(token, gid, `💉 ${cq.from.first_name} 给患者 ID ${uid} 加大药量，疗程 +5 分钟喵。`);
+      } else {
+        if (!(await isAdmin(token, gid, cq.from.id))) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "出院要管理员批准喵", show_alert: true }); return; }
+        await tg(token, "restrictChatMember", { chat_id: gid, user_id: uid, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "已出院喵" });
+        await send(token, gid, `🏠 患者 ID ${uid} 已出院喵，记得按时吃药。`);
+      }
+      return;
+    }
     if (tag === "tog") {
       const cfg2 = groupCfg(cq.message.chat.id);
       const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
@@ -739,6 +755,18 @@ async function handleUpdate(token, update) {
       await send(token, chatId, `${user.first_name} 进入 AFK：${arg || "暂时离开"}，有人@你猫猫会转告喵。`);
       return;
     }
+    case "/cure": {
+      if (!isGroup) { await send(token, chatId, "在群里用喵，回复患者消息发 /cure 病名。"); return; }
+      const tp = targetUser(msg);
+      if (!tp) { await send(token, chatId, "回复患者消息再发 /cure 病名 喵，例 /cure DNS泄露"); return; }
+      if (await isAdmin(token, chatId, tp.id)) { await send(token, chatId, "管理员免疫，不用治喵。"); return; }
+      const disease = arg || "焦虑";
+      const mins = 5 + Math.floor(Math.random()*6);
+      await tg(token, "restrictChatMember", { chat_id: chatId, user_id: tp.id, until_date: Math.floor(Date.now()/1000)+mins*60, permissions: { can_send_messages: false } });
+      const end = new Date(Date.now()+mins*60000).toTimeString().slice(0,5);
+      await send(token, chatId, `专治 ${disease} 🚑 5分钟一个疗程\n👤 患者：${tp.first_name}(${tp.id})\n📋 确诊：急性 ${disease} 焦虑综合征\n💊 医嘱：禁言 ${Math.ceil(mins/5)} 个疗程\n⏰ 疗程：${mins} 分钟（${end} 自动出院）\n🏠 患者家属：${user.first_name}`, { reply_markup: { inline_keyboard: [[{ text: "💉 加大药量", callback_data: `dose:${chatId}:${tp.id}` }, { text: "🏠 申请出院", callback_data: `discharge:${chatId}:${tp.id}` }]] } });
+      return;
+    }
     case "/dice": await send(token, chatId, `${user.first_name} 掷出 ${1+Math.floor(Math.random()*6)} 点喵！`); return;
     case "/coin": await send(token, chatId, `${user.first_name} 抛硬币：${Math.random()<0.5?"正面":"反面"}喵！`); return;
     case "/report": {
@@ -885,7 +913,7 @@ async function handleUpdate(token, update) {
 /rank 猫条排行榜 /top 连签榜
 /me 我的猫条 /gift 送猫条（回复对方）
 /rules 看群规 /ask 客服问答
-/dice 掷骰子 /coin 抛硬币 /afk 暂时离开
+/cure 专治焦虑 /dice 掷骰子 /coin 抛硬币 /afk 暂时离开
 /report 举报（回复违规消息）/id 查ID
 
 管理员：
