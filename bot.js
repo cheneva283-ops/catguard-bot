@@ -95,7 +95,7 @@ const AD_WORDS = [
   "nmb","wcnm","qnmd","tmd","mdzz","zz","fw","nt","nc","sjb","bs","sb玩意","狗sb",
   "stupid","idiot","moron","loser","trash","garbage","scumbag","dumbass","jackass","piss off",
   "你算什么东西","你配吗","你也配","什么玩意","什么东西","不是东西","不是人","没人性",
-  "爹味","妈宝男","巨婴","杠精","键盘侠","喷子","水军","黑子","脑残粉","无脑黑",
+  "你妈","你爸","你爹","你娘","他妈","卧槽","我操","我靠","靠北","干你","干他","日了","操了","妈的","娘的","爹味","妈宝男","巨婴","杠精","键盘侠","喷子","水军","黑子","脑残粉","无脑黑",
 ];
 
 
@@ -173,10 +173,11 @@ function parseDuration(s) {
 }
 
 // ---------- 广告判定 ----------
+const PROFANITY_START = AD_WORDS.indexOf("傻逼");
 function adScore(text) {
   let score = 0; const hits = [];
   const t = (text || "").toLowerCase();
-  for (const w of AD_WORDS) if (t.includes(w.toLowerCase())) { score += 2; hits.push(w); }
+  AD_WORDS.forEach((w, i) => { if (t.includes(w.toLowerCase())) { score += i >= PROFANITY_START ? 4 : 2; hits.push(w); } });
   if (LINK_RE.test(text)) score += 2;
   if (CONTACT_RE.test(text)) score += 3;
   if (PHONE_RE.test(text)) score += 3;
@@ -484,7 +485,7 @@ async function handleUpdate(token, update) {
       if (!admin) { await send(token, chatId, "只有管理员能用喵。"); return; }
       const t4 = targetUser(msg);
       if (!t4) { await send(token, chatId, "回复目标消息再发命令喵。"); return; }
-      if (cmd === "/ban") { await tg(token, "banChatMember", { chat_id: chatId, user_id: t4.id }); await send(token, chatId, `已封禁 ${t4.first_name} 喵。`); }
+      if (cmd === "/ban") { const r = await tg(token, "banChatMember", { chat_id: chatId, user_id: t4.id, revoke_messages: true }); await send(token, chatId, r.ok ? `已封禁 ${t4.first_name} 喵，他再进群会提示不可用，解封用 /unban。` : `封禁失败喵：${r.description || "检查机器人封禁权限"}`); }
       else { await tg(token, "unbanChatMember", { chat_id: chatId, user_id: t4.id, only_if_banned: true }); await send(token, chatId, `已解封 ${t4.first_name} 喵。`); }
       return;
     }
