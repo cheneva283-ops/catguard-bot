@@ -245,6 +245,33 @@ async function handleUpdate(token, update) {
       await handleUpdate(token, { message: { chat: cq.message.chat, from: cq.from, text: "/" + chatId } });
       return;
     }
+    if (tag === "panel") {
+      const gid = chatId; const c2 = groupCfg(gid);
+      const adm = await isAdmin(token, gid, cq.from.id);
+      if (!adm) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "你不是这个群管理员喵", show_alert: true }); return; }
+      const kb = [
+        [{text:`入群验证 ${c2.captcha?"✅开":"❌关"}`,callback_data:`tog2:${gid}:captcha`},{text:`防刷屏 ${c2.antiflood?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiflood`}],
+        [{text:`广告拦截 ${c2.antiad?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiad`},{text:`链接锁定 ${c2.lockLinks?"✅开":"❌关"}`,callback_data:`tog2:${gid}:lockLinks`}],
+        [{text:`防爆破 ${c2.antiraid?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiraid`},{text:`清理服务消息 ${c2.cleanService?"✅开":"❌关"}`,callback_data:`tog2:${gid}:cleanService`}],
+      ];
+      await tg(token, "editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id,
+        text: `${c2.title || gid} 设置面板喵，点按钮开关：`, reply_markup: { inline_keyboard: kb } });
+      return;
+    }
+    if (tag === "tog2") {
+      const gid = chatId; const key = userId; const c2 = groupCfg(gid);
+      const adm = await isAdmin(token, gid, cq.from.id);
+      if (!adm) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "你不是这个群管理员喵", show_alert: true }); return; }
+      c2[key] = !c2[key]; saveStore();
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: c2[key] ? "已开启" : "已关闭" });
+      const kb = [
+        [{text:`入群验证 ${c2.captcha?"✅开":"❌关"}`,callback_data:`tog2:${gid}:captcha`},{text:`防刷屏 ${c2.antiflood?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiflood`}],
+        [{text:`广告拦截 ${c2.antiad?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiad`},{text:`链接锁定 ${c2.lockLinks?"✅开":"❌关"}`,callback_data:`tog2:${gid}:lockLinks`}],
+        [{text:`防爆破 ${c2.antiraid?"✅开":"❌关"}`,callback_data:`tog2:${gid}:antiraid`},{text:`清理服务消息 ${c2.cleanService?"✅开":"❌关"}`,callback_data:`tog2:${gid}:cleanService`}],
+      ];
+      await tg(token, "editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: kb } });
+      return;
+    }
     if (tag === "tog") {
       const cfg2 = groupCfg(cq.message.chat.id);
       const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
@@ -616,6 +643,18 @@ async function handleUpdate(token, update) {
     case "/export": {
       if (!admin) { await send(token, chatId, "只有管理员能导出喵。"); return; }
       await send(token, chatId, "本群配置喵：\n" + JSON.stringify({welcome:cfg.welcome,rules:cfg.rules,filters:[...cfg.filters],notes:[...cfg.notes],blockwords:cfg.blockwords}, null, 1).slice(0,3500));
+      return;
+    }
+    case "/panel": {
+      const rows = [...store.groups.entries()].filter(([, c]) => c.seen);
+      if (!rows.length) { await send(token, chatId, "还没记录到群喵，把我拉进群说话就记录啦。"); return; }
+      const kb = [];
+      for (const [id, c] of rows) {
+        const adm = await isAdmin(token, id, user.id);
+        if (adm) kb.push([{ text: c.title || id, callback_data: `panel:${id}` }]);
+      }
+      if (!kb.length) { await send(token, chatId, "你不是已记录群的管理员喵。"); return; }
+      await send(token, chatId, "选要管理的群喵：", { reply_markup: { inline_keyboard: kb } });
       return;
     }
     case "/stats": {
