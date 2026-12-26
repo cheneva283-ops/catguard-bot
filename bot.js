@@ -267,6 +267,10 @@ async function handleUpdate(token, update) {
         reply_markup: { inline_keyboard: kb } });
       return;
     }
+    if (tag === "cap" && String(cq.from.id) !== userId) {
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "？，这不是你的验证链接，再点我咬死你", show_alert: true });
+      return;
+    }
     if (tag === "cap" && String(cq.from.id) === userId) {
       const key = `${chatId}:${userId}`;
       const p = store.pending.get(key);
