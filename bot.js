@@ -415,7 +415,7 @@ async function handleUpdate(token, update) {
         await send(token, chatId, "检测到批量入群喵，临时全员禁言防爆破，管理员发 /unlock 解除。");
       }
       await send(token, chatId, cfg.welcome.replaceAll("{name}", m.first_name || "新朋友").replaceAll("{group}", msg.chat.title || "本群").replaceAll("{rules}", cfg.rules));
-      const ownGroup = [String(process.env.HOME_CHAT_ID || '-1005796749768'), '-5330154531'].includes(String(chatId));
+      const ownGroup = String(chatId) === '-5330154531';
       if (cfg.captcha && isGroup && !ownGroup) {
         const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
         store.pending.set(`${chatId}:${m.id}`, { answer: a + b, expires: Date.now() + 300000 });
@@ -724,17 +724,9 @@ async function handleUpdate(token, update) {
       await send(token, chatId, "选要管理的群喵：", { reply_markup: { inline_keyboard: kb } });
       return;
     }
-    case "/joinlink": {
-      if (!admin || !isGroup) { await send(token, chatId, "在群里由管理员发 /joinlink 生成加群入口喵。"); return; }
-      const r = await tg(token, "createChatInviteLink", { chat_id: chatId, creates_join_request: true, name: "catguard问卷入口" });
-      await send(token, chatId, r.ok ? `加群入口（需问卷审核）喵：${r.result.invite_link}` : `生成失败喵：${r.description || "机器人需要邀请用户权限"}`);
-      return;
-    }
     case "/join": {
-      const home = process.env.HOME_CHAT_ID || "-1005796749768";
-      const r1 = await tg(token, "createChatInviteLink", { chat_id: home, creates_join_request: true, name: "问卷入口" });
       const r2 = await tg(token, "createChatInviteLink", { chat_id: "-5330154531", creates_join_request: true, name: "问卷入口" });
-      await send(token, chatId, `加群入口喵，点进去发送入群申请，机器人会私聊你答问卷：\n监测群：${r1.ok ? r1.result.invite_link : "生成失败"}\n讨论群：${r2.ok ? r2.result.invite_link : "生成失败"}`);
+      await send(token, chatId, `讨论群入口喵，点进去发送入群申请，机器人会私聊你答问卷：${r2.ok ? r2.result.invite_link : "生成失败"}`);
       return;
     }
     case "/stats": {
