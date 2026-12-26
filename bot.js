@@ -389,6 +389,7 @@ async function handleUpdate(token, update) {
       return;
     case "/rules": await send(token, chatId, cfg.rules); return;
     case "/sign": {
+      if (anonAdmin) { await send(token, chatId, "匿名状态签到会记到群名下喵，关掉匿名再签到吧。"); return; }
       const key = `${chatId}:${user.id}`;
       const today = new Date().toDateString();
       const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
