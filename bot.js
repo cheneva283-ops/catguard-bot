@@ -321,6 +321,20 @@ async function handleUpdate(token, update) {
       await send(token, cq.message.chat.id, "申请入群问卷喵：\n1. 你进群是来做什么的？（一句话）");
       return;
     }
+    if (tag === "forgive" || tag === "kicknow") {
+      const gid = chatId, uid = userId;
+      if (tag === "forgive") {
+        await tg(token, "unbanChatMember", { chat_id: gid, user_id: uid, only_if_banned: true });
+        await tg(token, "restrictChatMember", { chat_id: gid, user_id: uid, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "已放过喵" });
+        await send(token, gid, `群主放过 ID ${uid} 喵，下不为例。`);
+      } else {
+        await tg(token, "banChatMember", { chat_id: gid, user_id: uid });
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "已踢出喵" });
+        await send(token, gid, `已踢出 ID ${uid} 喵。`);
+      }
+      return;
+    }
     if (tag === "tog") {
       const cfg2 = groupCfg(cq.message.chat.id);
       const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
@@ -970,9 +984,12 @@ async function handleUpdate(token, update) {
       store.punishments[pk] = pr;
       if (cfg.log.length > 100) cfg.log = cfg.log.slice(-100);
       saveStore();
-      if (rec.points < -50 || n >= 3) {
+      if (n >= 3) {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
-        await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），已踢出并封禁喵！解封申诉：https://t.me/cat_group_guard_bot?start=appeal_${chatId}`);
+        await send(token, chatId, `${user.first_name} 第三次违规，直接踢出封禁喵，不再申诉。`);
+      } else if (n === 2) {
+        await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 3600 });
+        await send(token, chatId, `${user.first_name} 第二次违规，禁言 1 小时喵。群主，要放过他吗？`, { reply_markup: { inline_keyboard: [[{ text: "放过他", callback_data: `forgive:${chatId}:${user.id}` }, { text: "踢了他", callback_data: `kicknow:${chatId}:${user.id}` }]] } });
       } else if (n === 2) {
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
           permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 3600 });
@@ -982,7 +999,7 @@ async function handleUpdate(token, update) {
           permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 600 });
         await send(token, chatId, `${user.first_name} 违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），猫条负数禁言 10 分钟喵。自助解封：https://t.me/cat_group_guard_bot?start=appeal_${chatId}`);
       } else {
-        await send(token, chatId, `${user.first_name}，违规消息已删，扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3）喵。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}，再犯扣完猫条就踢人啦。`);
+        await send(token, chatId, `${user.first_name} 首次违规，消息已删，扣 ${deduct} 根猫条（警告 ${n}/3）喵。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}`, { reply_markup: { inline_keyboard: [[{ text: "申诉解封", url: `https://t.me/cat_group_guard_bot?start=appeal_${chatId}` }]] } });
       }
     }
   }
