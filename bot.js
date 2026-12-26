@@ -985,6 +985,15 @@ async function handleUpdate(token, update) {
     await send(token, chatId, cfg.notes.get(text.slice(1).trim()));
     return;
   }
+  if (isGroup && !text.startsWith("/") && /dns\s*(泄漏|泄露)|泄漏了|泄露了/i.test(text)) {
+    if (!(await isAdmin(token, chatId, user.id))) {
+      const mins = 5 + Math.floor(Math.random()*6);
+      await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id, until_date: Math.floor(Date.now()/1000)+mins*60, permissions: { can_send_messages: false } });
+      const end = new Date(Date.now()+mins*60000).toTimeString().slice(0,5);
+      await send(token, chatId, `专治 DNS泄露 🚑 5分钟一个疗程\n👤 患者：${user.first_name}(${user.id})\n📋 确诊：急性 DNS泄露 焦虑综合征\n💊 医嘱：禁言 ${Math.ceil(mins/5)} 个疗程\n⏰ 疗程：${mins} 分钟（${end} 自动出院）\n🏠 患者家属：${user.first_name}`, { reply_markup: { inline_keyboard: [[{ text: "💉 加大药量", callback_data: `dose:${chatId}:${user.id}` }, { text: "🏠 申请出院", callback_data: `discharge:${chatId}:${user.id}` }]] } });
+      return;
+    }
+  }
   if (isGroup && !text.startsWith("/")) {
     for (const [k, v] of cfg.filters) {
       const exact = k.startsWith("=") ? text === k.slice(1) : text.includes(k);
