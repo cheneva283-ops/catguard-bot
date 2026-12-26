@@ -385,6 +385,14 @@ async function handleUpdate(token, update) {
   const text = (msg.text || msg.caption || "").trim();
   if (!isGroup && store.appeals && store.appeals[user.id] && text && !text.startsWith("/")) {
     const ap = store.appeals[user.id];
+    if (adScore(text).score >= 2 || /https?:\/\/|t\.me\//i.test(text)) {
+      delete store.appeals[user.id];
+      store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: "申诉中发广告", time: Date.now() };
+      saveStore();
+      await send(token, chatId, "申诉里发广告喵，直接转人工，解封无望了。");
+      await send(token, ap.gid, `申诉中发广告：${user.first_name}（ID ${user.id}），已转人工。`);
+      return;
+    }
     ap.answers.push(text.trim());
     if (ap.step === 0) {
       if (parseInt(text) !== ap.answer) {
@@ -400,6 +408,15 @@ async function handleUpdate(token, update) {
       return;
     }
     if (ap.step === 1) {
+      const a1 = ap.answers[1] || "";
+      if (a1.length < 8 || adScore(a1).score >= 2) {
+        delete store.appeals[user.id];
+        store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: a1, time: Date.now() };
+        saveStore();
+        await send(token, chatId, "第二题不合格喵，已转人工审核。");
+        await send(token, ap.gid, `申诉待人工审核：${user.first_name}（ID ${user.id}）第二题：${a1}，管理员可用 /approveappeal ${user.id} 通过。`);
+        return;
+      }
       ap.step = 2; saveStore();
       await send(token, chatId, "第三题：解封之后，你的目的是继续发送垃圾广告吗？", { reply_markup: { keyboard: [[{ text: "必须是" }, { text: "当然不是" }]], resize_keyboard: true, one_time_keyboard: true } });
       return;
