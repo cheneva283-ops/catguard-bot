@@ -789,6 +789,22 @@ async function handleUpdate(token, update) {
       if (r.ok) await tg(token, "pinChatMessage", { chat_id: chatId, message_id: r.result.message_id });
       return;
     }
+    case "/unmute": {
+      if (isGroup) { await send(token, chatId, "自助解封请私聊猫猫发 /unmute 喵。"); return; }
+      const prs = Object.entries(store.punishments || {}).filter(([k]) => k.endsWith(`:${user.id}`));
+      if (!prs.length) { await send(token, chatId, "你没有惩罚记录喵，不用解封。"); return; }
+      const lines = [];
+      for (const [k, pr] of prs) {
+        const gid = k.split(":")[0];
+        const c = store.groups.get(isNaN(+gid) ? gid : +gid);
+        const title = c?.title || gid;
+        if (pr.lastLevel === "踢出封禁") { lines.push(`${title}：封禁中，需管理员解封`); continue; }
+        const r = await tg(token, "restrictChatMember", { chat_id: gid, user_id: user.id, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+        lines.push(`${title}：${r.ok ? "已解除禁言" : "解封失败（可能未被禁言）"}`);
+      }
+      await send(token, chatId, lines.join("\n") + "\n下次文明交流喵。");
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       const st = cfg.stats || { msgs: 0, joins: 0, violations: 0 };
