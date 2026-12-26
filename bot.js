@@ -141,7 +141,7 @@ function groupCfg(chatId) {
   if (!store.groups.has(chatId)) store.groups.set(chatId, {
     welcome: "欢迎 {name} 来到本群喵！先看群规，文明交流，猫猫盯着哦 (｡･ω･｡)",
     rules: "1. 禁止广告引流\n2. 禁止刷屏\n3. 文明交流，不吵架\n4. 管理员有权踢出违规者",
-    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(), newbieHours: 24, log: [], daily: null, stats: { msgs: 0, joins: 0, violations: 0 },
+    captcha: true, antiflood: true, antiad: true, warns: new Map(), filters: new Map(), notes: new Map(), lockLinks: false, afk: new Map(), newbieHours: 24, log: [], daily: null, title: "", seen: false, adminChecked: false, stats: { msgs: 0, joins: 0, violations: 0 },
   });
   return store.groups.get(chatId);
 }
@@ -288,6 +288,19 @@ async function handleUpdate(token, update) {
   const isGroup = ["group", "supergroup"].includes(msg.chat.type);
   const cfg = groupCfg(chatId);
   const text = (msg.text || msg.caption || "").trim();
+  if (isGroup) {
+    cfg.title = msg.chat.title || cfg.title;
+    if (!cfg.seen) {
+      cfg.seen = true; saveStore();
+      const me = await tg(token, "getMe", {});
+      if (me.ok) {
+        const st = await tg(token, "getChatMember", { chat_id: chatId, user_id: me.result.id });
+        const isAdm = st.ok && ["creator", "administrator"].includes(st.result.status);
+        if (!isAdm) await send(token, chatId, "猫猫守卫到啦喵！请群主把我设为管理员（删消息/封禁/置顶权限），并在 BotFather 关闭隐私模式，我才能拦截广告、验证新人。发 /miao 看菜单。");
+        else await send(token, chatId, "猫猫守卫已就位喵，管理员权限正常，开始监控本群。发 /miao 看菜单，/settings 按钮设置。");
+      }
+    }
+  }
 
   // 新人入群
   if (msg.new_chat_members) {
@@ -565,6 +578,11 @@ async function handleUpdate(token, update) {
       const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`))
         .map(([, v]) => v).sort((x, y) => (y.streak || 0) - (x.streak || 0)).slice(0, 10);
       await send(token, chatId, rows.length ? "连签榜：\n" + rows.map((r, i) => `${i + 1}. ${r.name} 连签 ${r.streak || 1} 天`).join("\n") : "还没有人签到喵。");
+      return;
+    }
+    case "/groups": {
+      const rows = [...store.groups.entries()].filter(([, c]) => c.seen);
+      await send(token, chatId, rows.length ? "猫猫监控的群喵：\n" + rows.map(([id, c], i) => `${i + 1}. ${c.title || id}（${id}）`).join("\n") : "还没记录到群喵，把我拉进群说话就记录啦。");
       return;
     }
     case "/stats": {
