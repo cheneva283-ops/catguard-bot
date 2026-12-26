@@ -114,7 +114,7 @@ const store = {
 };
 function saveStore() {
   try {
-    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {} };
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {}, appeals: store.appeals || {}, appealPending: store.appealPending || {} };
     for (const [id, c] of store.groups) data.groups[id] = { ...c,
       warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
       notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
@@ -126,7 +126,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
     for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
-    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {};
+    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {}; store.appeals = data.appeals || {}; store.appealPending = data.appealPending || {};
     for (const [id, c] of Object.entries(data.groups || {})) {
       store.groups.set(isNaN(+id) ? id : +id, { ...c,
         warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
@@ -369,6 +369,37 @@ async function handleUpdate(token, update) {
   const isGroup = ["group", "supergroup"].includes(msg.chat.type);
   const cfg = groupCfg(chatId);
   const text = (msg.text || msg.caption || "").trim();
+  if (!isGroup && store.appeals && store.appeals[user.id] && text && !text.startsWith("/")) {
+    const ap = store.appeals[user.id];
+    ap.answers.push(text.trim());
+    if (ap.step === 0) {
+      if (parseInt(text) !== ap.answer) {
+        delete store.appeals[user.id];
+        store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: "答题错误", time: Date.now() };
+        saveStore();
+        await send(token, chatId, "答错了喵，已转人工审核，管理员处理后通知你。");
+        await send(token, ap.gid, `申诉待人工审核：${user.first_name}（ID ${user.id}）答题错误，管理员可用 /approveappeal ${user.id} 通过。`);
+        return;
+      }
+      ap.step = 1; saveStore();
+      await send(token, chatId, "第二题：你为什么被处罚？以后会怎么做？（认真写，一句话）");
+      return;
+    }
+    const ans = ap.answers[1] || "";
+    delete store.appeals[user.id];
+    if (ans.length < 8 || adScore(ans).score >= 2) {
+      store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: ans, time: Date.now() };
+      saveStore();
+      await send(token, chatId, "申诉没通过自动审核喵，已转人工审核。");
+      await send(token, ap.gid, `申诉待人工审核：${user.first_name}（ID ${user.id}）：${ans}，管理员可用 /approveappeal ${user.id} 通过。`);
+      return;
+    }
+    await tg(token, "unbanChatMember", { chat_id: ap.gid, user_id: user.id, only_if_banned: true });
+    await tg(token, "restrictChatMember", { chat_id: ap.gid, user_id: user.id, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+    saveStore();
+    await send(token, chatId, "申诉通过喵，已解封/解除禁言。文明交流哦。");
+    return;
+  }
   if (!isGroup && store.joinQuiz && store.joinQuiz[user.id] && text && !text.startsWith("/")) {
     const q = store.joinQuiz[user.id];
     q.answers.push(text); q.step++;
@@ -459,6 +490,15 @@ async function handleUpdate(token, update) {
 
   switch (cmd) {
     case "/miao": case "/start": case "/help":
+      if (!isGroup && cmd === "/start" && arg.startsWith("appeal_")) {
+        const gid = arg.slice(7);
+        const a = 3 + Math.floor(Math.random()*7), b = 2 + Math.floor(Math.random()*8);
+        store.appeals = store.appeals || {};
+        store.appeals[user.id] = { gid, step: 0, answer: a*b, answers: [] };
+        saveStore();
+        await send(token, chatId, `解封申诉喵，先答题：${a} × ${b} = ?（只发数字）`);
+        return;
+      }
       if (!isGroup && cmd === "/start") {
         await send(token, chatId, "我是 catguard 猫猫守卫喵，公开免费的群管机器人。\n\n把我拉进你的群：\n1. 群里添加成员搜 @cat_group_guard_bot\n2. 设为管理员（删消息/封禁/置顶权限）\n3. BotFather 关隐私模式才能拦截广告\n\n功能：入群验证、广告骂人拦截扣分、阶梯禁言踢人、签到猫条、关键词回复、笔记、定时消息。开源自部署：https://github.com/cheneva283-ops/catguard-bot");
       }
@@ -805,6 +845,17 @@ async function handleUpdate(token, update) {
       await send(token, chatId, lines.join("\n") + "\n下次文明交流喵。");
       return;
     }
+    case "/approveappeal": {
+      if (!admin) { await send(token, chatId, "只有管理员能审核申诉喵。"); return; }
+      const uid = parseInt(arg);
+      await tg(token, "unbanChatMember", { chat_id: chatId, user_id: uid, only_if_banned: true });
+      await tg(token, "restrictChatMember", { chat_id: chatId, user_id: uid, permissions: { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_send_other_messages: true, can_add_web_page_previews: true } });
+      if (store.appealPending) delete store.appealPending[`${chatId}:${uid}`];
+      saveStore();
+      await send(token, chatId, `已通过申诉并解封 ID ${uid} 喵。`);
+      await send(token, uid, "人工审核通过喵，已解封。文明交流哦。").catch(()=>{});
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       const st = cfg.stats || { msgs: 0, joins: 0, violations: 0 };
@@ -898,15 +949,15 @@ async function handleUpdate(token, update) {
       saveStore();
       if (rec.points < -50 || n >= 3) {
         await tg(token, "banChatMember", { chat_id: chatId, user_id: user.id });
-        await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），已踢出并封禁喵！`);
+        await send(token, chatId, `${user.first_name} 违规啦：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），已踢出并封禁喵！解封申诉：https://t.me/cat_group_guard_bot?start=appeal_${chatId}`);
       } else if (n === 2) {
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
           permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 3600 });
-        await send(token, chatId, `${user.first_name} 第二次违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 2/3），禁言 1 小时喵，再犯就踢啦。`);
+        await send(token, chatId, `${user.first_name} 第二次违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 2/3），禁言 1 小时喵，再犯就踢啦。自助解封：https://t.me/cat_group_guard_bot?start=appeal_${chatId}`);
       } else if (rec.points < 0) {
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: user.id,
           permissions: { can_send_messages: false }, until_date: Math.floor(Date.now()/1000) + 600 });
-        await send(token, chatId, `${user.first_name} 违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），猫条负数禁言 10 分钟喵，签到攒回来吧。`);
+        await send(token, chatId, `${user.first_name} 违规：扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3），猫条负数禁言 10 分钟喵。自助解封：https://t.me/cat_group_guard_bot?start=appeal_${chatId}`);
       } else {
         await send(token, chatId, `${user.first_name}，违规消息已删，扣 ${deduct} 根猫条，余额 ${rec.points} 根（警告 ${n}/3）喵。命中：${hits.slice(0, 3).join("、") || "链接/联系方式"}，再犯扣完猫条就踢人啦。`);
       }
