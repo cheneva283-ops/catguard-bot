@@ -660,6 +660,17 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/mywarns": {
+      if (!isGroup) {
+        const lines = [];
+        for (const [gid, c] of store.groups) {
+          const n = c.warns.get(user.id) || 0;
+          const pr = (store.punishments || {})[`${gid}:${user.id}`];
+          const rec = store.points.get(`${gid}:${user.id}`);
+          if (n || pr || rec) lines.push(`${c.title || gid}：警告 ${n}/3，累计惩罚 ${pr ? pr.count : 0} 次${pr ? `（上次 ${pr.lastLevel}）` : ""}，猫条 ${rec ? rec.points : 0} 根`);
+        }
+        await send(token, chatId, lines.length ? `${user.first_name}（ID ${user.id}）各群记录喵：\n` + lines.join("\n") : "你在猫猫管的群里还没有记录喵，清清白白。");
+        return;
+      }
       const n = cfg.warns.get(user.id) || 0;
       const rec = store.points.get(`${chatId}:${user.id}`);
       const pr = (store.punishments || {})[`${chatId}:${user.id}`];
