@@ -678,8 +678,8 @@ async function handleUpdate(token, update) {
     }
     case "/ban": case "/unban": {
       if (!admin) { await send(token, chatId, "只有管理员能用喵。"); return; }
-      const t4 = targetUser(msg);
-      if (!t4) { await send(token, chatId, "回复目标消息再发命令喵。"); return; }
+      const t4 = targetUser(msg) || (arg && /^\d+$/.test(arg) ? { id: parseInt(arg), first_name: arg } : null);
+      if (!t4) { await send(token, chatId, "回复目标消息，或发 /unban 用户ID 喵。"); return; }
       if (cmd === "/ban") { const r = await tg(token, "banChatMember", { chat_id: chatId, user_id: t4.id, revoke_messages: true }); await send(token, chatId, r.ok ? `已封禁 ${t4.first_name} 喵，他再进群会提示不可用，解封用 /unban。` : `封禁失败喵：${r.description || "检查机器人封禁权限"}`); }
       else { await tg(token, "unbanChatMember", { chat_id: chatId, user_id: t4.id, only_if_banned: true }); await send(token, chatId, `已解封 ${t4.first_name} 喵。`); }
       return;
