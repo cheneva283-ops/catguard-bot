@@ -354,6 +354,21 @@ async function handleUpdate(token, update) {
       }
       return;
     }
+    if (tag === "grab") {
+      const gid = chatId;
+      store.grabs = store.grabs || {};
+      const g = store.grabs[gid];
+      if (!g || g.left <= 0) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "抢完啦喵", show_alert: true }); return; }
+      if (g.got.includes(cq.from.id)) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "你抢过啦喵", show_alert: true }); return; }
+      const amt = g.left === 1 ? g.pool : Math.max(1, Math.floor(Math.random() * (g.pool / g.left * 2)));
+      g.pool -= amt; g.left--; g.got.push(cq.from.id);
+      const key = `${gid}:${cq.from.id}`;
+      const rec = store.points.get(key) || { name: cq.from.first_name, points: 0, lastSign: "" };
+      rec.points += amt; rec.name = cq.from.first_name; store.points.set(key, rec); saveStore();
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: `抢到 ${amt} 猫条喵！` });
+      await send(token, gid, `🧧 ${cq.from.first_name} 抢到 ${amt} 猫条喵！还剩 ${g.left} 份。`);
+      return;
+    }
     if (tag === "tog") {
       const cfg2 = groupCfg(cq.message.chat.id);
       const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
@@ -755,6 +770,70 @@ async function handleUpdate(token, update) {
       await send(token, chatId, `${user.first_name} 进入 AFK：${arg || "暂时离开"}，有人@你猫猫会转告喵。`);
       return;
     }
+    case "/guess": {
+      store.guess = store.guess || {};
+      if (arg === "start" || !store.guess[chatId]) {
+        store.guess[chatId] = 1 + Math.floor(Math.random()*100);
+        await send(token, chatId, "猜数字开始喵，1-100，发 /guess 数字，猜中 +50 猫条！");
+        return;
+      }
+      const n = parseInt(arg);
+      if (!n) { await send(token, chatId, "发 /guess 数字 喵"); return; }
+      const target = store.guess[chatId];
+      if (n === target) {
+        delete store.guess[chatId];
+        const key = `${chatId}:${user.id}`;
+        const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
+        rec.points += 50; store.points.set(key, rec); saveStore();
+        await send(token, chatId, `🎉 ${user.first_name} 猜中 ${target} 喵！+50 猫条`);
+      } else await send(token, chatId, n < target ? "小了喵，再大点～" : "大了喵，再小点～");
+      return;
+    }
+    case "/idiom": {
+      store.idiom = store.idiom || {};
+      const starts = ["一心一意","意气风发","发愤图强","强词夺理","理直气壮","壮志凌云","云淡风轻","轻描淡写","写字台前","前途无量"];
+      if (!arg || arg === "start") {
+        const s = starts[Math.floor(Math.random()*starts.length)];
+        store.idiom[chatId] = s;
+        await send(token, chatId, `成语接龙开始喵：${s}，接「${s.slice(-1)}」开头的成语，发 /idiom 成语`);
+        return;
+      }
+      const cur = store.idiom[chatId];
+      if (!cur) { await send(token, chatId, "先 /idiom start 喵"); return; }
+      if (arg[0] !== cur.slice(-1) || arg.length < 4) { await send(token, chatId, `要接「${cur.slice(-1)}」开头四字成语喵`); return; }
+      store.idiom[chatId] = arg;
+      const key = `${chatId}:${user.id}`;
+      const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
+      rec.points += 10; store.points.set(key, rec); saveStore();
+      await send(token, chatId, `✅ ${user.first_name} 接上 ${arg} +10 猫条喵，下一棒接「${arg.slice(-1)}」`);
+      return;
+    }
+    case "/rps": {
+      const opts = ["石头","剪刀","布"];
+      const mine = opts[Math.floor(Math.random()*3)];
+      if (!opts.includes(arg)) { await send(token, chatId, "发 /rps 石头/剪刀/布 喵"); return; }
+      const win = (arg==="石头"&&mine==="剪刀")||(arg==="剪刀"&&mine==="布")||(arg==="布"&&mine==="石头");
+      if (win) {
+        const key = `${chatId}:${user.id}`;
+        const rec = store.points.get(key) || { name: user.first_name, points: 0, lastSign: "" };
+        rec.points += 20; store.points.set(key, rec); saveStore();
+        await send(token, chatId, `你 ${arg} vs 猫猫 ${mine}，你赢啦 +20 猫条喵！`);
+      } else if (arg === mine) await send(token, chatId, `都出 ${arg}，平局喵～`);
+      else await send(token, chatId, `你 ${arg} vs 猫猫 ${mine}，猫猫赢啦喵！`);
+      return;
+    }
+    case "/redpacket": {
+      const total = parseInt(arg) || 100;
+      store.grabs = store.grabs || {};
+      store.grabs[chatId] = { pool: total, left: 5, got: [] };
+      await send(token, chatId, `🧧 ${user.first_name} 发了 ${total} 猫条红包，5 份喵，快抢！`, { reply_markup: { inline_keyboard: [[{ text: "🧧 抢红包", callback_data: `grab:${chatId}` }]] } });
+      return;
+    }
+    case "/fortune": {
+      const lots = ["大吉：今天适合签到抽奖喵","吉：节点池会有美国节点喵","中吉：平平安安喵","小吉：猫条+10 的运气喵","末吉：别乱点链接喵","凶：今天别发广告喵"];
+      await send(token, chatId, `🔮 ${user.first_name} 今日运势：${lots[Math.floor(Math.random()*lots.length)]}`);
+      return;
+    }
     case "/cure": {
       if (!isGroup) { await send(token, chatId, "在群里用喵，回复患者消息发 /cure 病名。"); return; }
       const tp = targetUser(msg);
@@ -913,7 +992,7 @@ async function handleUpdate(token, update) {
 /rank 猫条排行榜 /top 连签榜
 /me 我的猫条 /gift 送猫条（回复对方）
 /rules 看群规 /ask 客服问答
-/cure 专治焦虑 /dice 掷骰子 /coin 抛硬币 /afk 暂时离开
+/guess 猜数字 /idiom 成语接龙 /rps 猜拳 /redpacket 抢红包 /fortune 运势 /cure 专治焦虑 /dice 掷骰子 /coin 抛硬币 /afk 暂时离开
 /report 举报（回复违规消息）/id 查ID
 
 管理员：
