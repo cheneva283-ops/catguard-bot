@@ -240,7 +240,14 @@ async function handleUpdate(token, update) {
     const jr = update.chat_join_request;
     const cfg = groupCfg(jr.chat.id);
     cfg.title = jr.chat.title || cfg.title; cfg.seen = true;
-    store.joinQuiz = store.joinQuiz || {};
+    store.joinQuiz = store.joinQuiz || {}; store.joinReject = store.joinReject || {};
+    const lastRej = store.joinReject[`${jr.chat.id}:${jr.from.id}`] || 0;
+    if (Date.now() - lastRej < 14 * 86400000) {
+      const days = Math.ceil((14 * 86400000 - (Date.now() - lastRej)) / 86400000);
+      await tg(token, "declineChatJoinRequest", { chat_id: jr.chat.id, user_id: jr.from.id });
+      await send(token, jr.from.id, `还要等 ${days} 天才能再申请喵，猫猫记着呢，到时候再来哦。`);
+      return;
+    }
     store.joinQuiz[jr.from.id] = { chatId: jr.chat.id, step: 0, answers: [] };
     saveStore();
     await send(token, jr.from.id, `你申请加入「${jr.chat.title}」喵，先回答问卷：\n1. 你进群是来做什么的？（一句话）`);
@@ -339,8 +346,9 @@ async function handleUpdate(token, update) {
     const all = q.answers.join(" ");
     const bad = adScore(all).score >= 4 || /不会|广告|推广|引流/.test(q.answers[1] || "") || all.length < 6;
     if (bad) {
+      store.joinReject = store.joinReject || {}; store.joinReject[`${q.chatId}:${user.id}`] = Date.now(); saveStore();
       await tg(token, "declineChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
-      await send(token, chatId, "呜呜，这次没能通过问卷喵 (｡•́︿•̀｡) 不是你不好，只是答案和群的要求不太合。调整一下，过段时间再申请，猫猫等你哦。");
+      await send(token, chatId, "呜呜，这次没能通过问卷喵 (｡•́︿•̀｡) 不是你不好，只是答案和群的要求不太合。调整一下，14 天后再申请，猫猫等你哦。");
     } else {
       await tg(token, "approveChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
       await send(token, chatId, "问卷通过喵，欢迎入群！记得看群规。");
