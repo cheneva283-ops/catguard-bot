@@ -114,7 +114,7 @@ const store = {
 };
 function saveStore() {
   try {
-    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {}, appeals: store.appeals || {}, appealPending: store.appealPending || {}, appealCount: store.appealCount || {} };
+    const data = { groups: {}, points: Object.fromEntries(store.points), joined: Object.fromEntries(store.joined), joinQuiz: store.joinQuiz || {}, joinReject: store.joinReject || {}, joinPassed: store.joinPassed || {}, punishments: store.punishments || {}, appeals: store.appeals || {}, appealPending: store.appealPending || {}, appealCount: store.appealCount || {}, support: store.support || {} };
     for (const [id, c] of store.groups) data.groups[id] = { ...c,
       warns: Object.fromEntries(c.warns), filters: Object.fromEntries(c.filters),
       notes: Object.fromEntries(c.notes), afk: Object.fromEntries(c.afk), log: c.log || [] };
@@ -126,7 +126,7 @@ function loadStore() {
     const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     for (const [k, v] of Object.entries(data.points || {})) store.points.set(k, v);
     for (const [k, v] of Object.entries(data.joined || {})) store.joined.set(k, v);
-    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {}; store.appeals = data.appeals || {}; store.appealPending = data.appealPending || {}; store.appealCount = data.appealCount || {};
+    store.joinQuiz = data.joinQuiz || {}; store.joinReject = data.joinReject || {}; store.joinPassed = data.joinPassed || {}; store.punishments = data.punishments || {}; store.appeals = data.appeals || {}; store.appealPending = data.appealPending || {}; store.appealCount = data.appealCount || {}; store.support = data.support || {};
     for (const [id, c] of Object.entries(data.groups || {})) {
       store.groups.set(isNaN(+id) ? id : +id, { ...c,
         warns: new Map(Object.entries(c.warns || {}).map(([k, v]) => [+k, v])),
@@ -232,7 +232,7 @@ const MENU = {
     [{text:"签到",callback_data:"act:sign"},{text:"我的猫条",callback_data:"act:me"},{text:"排行榜",callback_data:"act:rank"}],
     [{text:"群规",callback_data:"act:rules"},{text:"节点池",callback_data:"act:pool"},{text:"美国节点",callback_data:"act:us"}],
     [{text:"群设置",callback_data:"act:settings"},{text:"关键词",callback_data:"act:filters"},{text:"笔记",callback_data:"act:notes"}],
-    [{text:"管理员命令",callback_data:"menu:admin"},{text:"防护说明",callback_data:"menu:guard"},{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"}]]],
+    [{text:"管理员命令",callback_data:"menu:admin"},{text:"防护说明",callback_data:"menu:guard"},{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"},{text:"客服机器人",url:"https://t.me/catguard_support_bot"}]]],
   sign: ["签到积分喵：\n/sign 每日签到（连签有奖励）\n/me 我的猫条\n/rank 排行榜\n/draw 抽奖（管理员）", [[{text:"返回",callback_data:"menu:main"}]]],
   rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
   ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
@@ -383,6 +383,19 @@ async function handleUpdate(token, update) {
   const isGroup = ["group", "supergroup"].includes(msg.chat.type);
   const cfg = groupCfg(chatId);
   const text = (msg.text || msg.caption || "").trim();
+  if (!isGroup && text === "转人工") {
+    store.support = store.support || {};
+    store.support[user.id] = { name: user.first_name, time: Date.now() };
+    saveStore();
+    await send(token, chatId, "已转人工喵，主人看到会回复你，请稍等。");
+    await send(token, process.env.OWNER_ID || "8954094578", `客服转人工：${user.first_name}（ID ${user.id}）
+回复这条消息即可转告对方。`);
+    return;
+  }
+  if (!isGroup && String(user.id) === String(process.env.OWNER_ID || "8954094578") && msg.reply_to_message) {
+    const m = (msg.reply_to_message.text || "").match(/ID (\d+)/);
+    if (m) { await send(token, m[1], `主人回复：${text}`); await send(token, chatId, "已转告喵。"); return; }
+  }
   if (!isGroup && store.appeals && store.appeals[user.id] && text && !text.startsWith("/")) {
     const ap = store.appeals[user.id];
     if (adScore(text).score >= 2 || /https?:\/\/|t\.me\//i.test(text)) {
