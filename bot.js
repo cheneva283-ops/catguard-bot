@@ -331,7 +331,7 @@ async function handleUpdate(token, update) {
 
   // 节点池专属命令
   if (["/pool", "/us", "/fresh"].includes(cmd)) {
-    if (HOME_CHAT_ID && String(chatId) !== String(HOME_CHAT_ID)) {
+    if (!isGroup || (HOME_CHAT_ID && String(chatId) !== String(HOME_CHAT_ID))) {
       await send(token, chatId, `这个命令是 pool-filter 监测群专属的喵，请到咱们群里使用：${HOME_GROUP_LINK}`);
       return;
     }
