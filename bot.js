@@ -365,7 +365,12 @@ async function handleUpdate(token, update) {
     if (q.step < 3) { await send(token, chatId, questions[q.step - 1]); saveStore(); return; }
     delete store.joinQuiz[user.id]; saveStore();
     const all = q.answers.join(" ");
-    const bad = adScore(all).score >= 2 || /诈骗|骗|广告|推广|引流|刷单|兼职|赚钱|不会/.test(all) || (q.answers[0]||'').length < 4 || all.length < 10;
+    let reason = "";
+    if (adScore(all).score >= 4) reason = "答案里有骂人/违规词";
+    else if (/诈骗|骗|广告|推广|引流|刷单|兼职|赚钱/.test(all) || adScore(all).score >= 2) reason = "答案里有广告/诈骗相关内容";
+    else if (/不会/.test(q.answers[1] || "")) reason = "不愿意遵守群规";
+    else if ((q.answers[0]||'').length < 4 || all.length < 10) reason = "答案太简略，看不出入群目的";
+    const bad = !!reason;
     if (bad) {
       store.joinReject = store.joinReject || {}; store.joinReject[`${q.chatId}:${user.id}`] = Date.now(); saveStore();
       await tg(token, "declineChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
