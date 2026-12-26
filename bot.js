@@ -236,6 +236,16 @@ async function sendMenu(token, chatId, key) {
 
 // ---------- 主处理 ----------
 async function handleUpdate(token, update) {
+  if (update.chat_join_request) {
+    const jr = update.chat_join_request;
+    const cfg = groupCfg(jr.chat.id);
+    cfg.title = jr.chat.title || cfg.title; cfg.seen = true;
+    store.joinQuiz = store.joinQuiz || {};
+    store.joinQuiz[jr.from.id] = { chatId: jr.chat.id, step: 0, answers: [] };
+    saveStore();
+    await send(token, jr.from.id, `你申请加入「${jr.chat.title}」喵，先回答问卷：\n1. 你进群是来做什么的？（一句话）`);
+    return;
+  }
   // 入群验证按钮回调
   if (update.callback_query) {
     const cq = update.callback_query;
@@ -320,6 +330,23 @@ async function handleUpdate(token, update) {
   const isGroup = ["group", "supergroup"].includes(msg.chat.type);
   const cfg = groupCfg(chatId);
   const text = (msg.text || msg.caption || "").trim();
+  if (!isGroup && store.joinQuiz && store.joinQuiz[user.id] && text && !text.startsWith("/")) {
+    const q = store.joinQuiz[user.id];
+    q.answers.push(text); q.step++;
+    const questions = ["2. 你会遵守群规、不发广告不骂人吗？（会/不会）", "3. 你从哪里知道这个群的？"];
+    if (q.step < 3) { await send(token, chatId, questions[q.step - 1]); saveStore(); return; }
+    delete store.joinQuiz[user.id]; saveStore();
+    const all = q.answers.join(" ");
+    const bad = adScore(all).score >= 4 || /不会|广告|推广|引流/.test(q.answers[1] || "") || all.length < 6;
+    if (bad) {
+      await tg(token, "declineChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
+      await send(token, chatId, "呜呜，这次没能通过问卷喵 (｡•́︿•̀｡) 不是你不好，只是答案和群的要求不太合。调整一下，过段时间再申请，猫猫等你哦。");
+    } else {
+      await tg(token, "approveChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
+      await send(token, chatId, "问卷通过喵，欢迎入群！记得看群规。");
+    }
+    return;
+  }
   if (isGroup) {
     cfg.title = msg.chat.title || cfg.title;
     if (!cfg.seen) {
@@ -656,6 +683,12 @@ async function handleUpdate(token, update) {
       }
       if (!kb.length) { await send(token, chatId, "你不是已记录群的管理员喵。"); return; }
       await send(token, chatId, "选要管理的群喵：", { reply_markup: { inline_keyboard: kb } });
+      return;
+    }
+    case "/joinlink": {
+      if (!admin || !isGroup) { await send(token, chatId, "在群里由管理员发 /joinlink 生成加群入口喵。"); return; }
+      const r = await tg(token, "createChatInviteLink", { chat_id: chatId, creates_join_request: true, name: "catguard问卷入口" });
+      await send(token, chatId, r.ok ? `加群入口（需问卷审核）喵：${r.result.invite_link}` : `生成失败喵：${r.description || "机器人需要邀请用户权限"}`);
       return;
     }
     case "/stats": {
