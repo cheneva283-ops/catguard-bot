@@ -397,7 +397,7 @@ async function handleUpdate(token, update) {
     case "/filter": {
       if (!admin) { await send(token, chatId, "只有管理员能设关键词回复喵。"); return; }
       const i = arg.indexOf(" ");
-      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复（包含触发，60秒冷却，{name}代名字）；/filter =关键词 回复（完全一致才触发）；/filters 列表；/delfilter 关键词 删除"); return; }
+      if (i < 0) { await send(token, chatId, "用法：/filter 关键词 回复（包含触发，每次都回复，{name}代名字）；/filter =关键词 回复（完全一致才触发）；/filters 列表；/delfilter 关键词 删除"); return; }
       cfg.filters.set(arg.slice(0,i), arg.slice(i+1));
       await send(token, chatId, `关键词「${arg.slice(0,i)}」已设置喵，有人提到猫猫就自动回复。`);
       return;
@@ -508,9 +508,6 @@ async function handleUpdate(token, update) {
     for (const [k, v] of cfg.filters) {
       const exact = k.startsWith("=") ? text === k.slice(1) : text.includes(k);
       if (!exact) continue;
-      const cdKey = `${chatId}:${k}`;
-      if (Date.now() - (store.filterCd.get(cdKey) || 0) < 60000) break;
-      store.filterCd.set(cdKey, Date.now());
       await send(token, chatId, v.replaceAll("{name}", user.first_name || "群友"));
       break;
     }
