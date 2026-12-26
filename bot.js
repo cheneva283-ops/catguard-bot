@@ -385,8 +385,21 @@ async function handleUpdate(token, update) {
       await send(token, chatId, "第二题：你为什么被处罚？以后会怎么做？（认真写，一句话）");
       return;
     }
+    if (ap.step === 1) {
+      ap.step = 2; saveStore();
+      await send(token, chatId, "第三题：解封之后，你的目的是继续发送垃圾广告吗？", { reply_markup: { keyboard: [[{ text: "必须是" }, { text: "当然不是" }]], resize_keyboard: true, one_time_keyboard: true } });
+      return;
+    }
     const ans = ap.answers[1] || "";
+    const trap = ap.answers[2] || "";
     delete store.appeals[user.id];
+    if (trap !== "当然不是") {
+      store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: "掉进陷阱题：" + trap, time: Date.now() };
+      saveStore();
+      await send(token, chatId, "申诉没通过喵，已转人工审核。", { reply_markup: { remove_keyboard: true } });
+      await send(token, ap.gid, `申诉待人工审核：${user.first_name}（ID ${user.id}）陷阱题选了「${trap}」，管理员可用 /approveappeal ${user.id} 通过。`);
+      return;
+    }
     if (ans.length < 8 || adScore(ans).score >= 2) {
       store.appealPending = store.appealPending || {}; store.appealPending[`${ap.gid}:${user.id}`] = { name: user.first_name, reason: ans, time: Date.now() };
       saveStore();
