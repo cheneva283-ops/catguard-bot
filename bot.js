@@ -634,7 +634,8 @@ async function handleUpdate(token, update) {
     for (const [k, v] of cfg.filters) {
       const exact = k.startsWith("=") ? text === k.slice(1) : text.includes(k);
       if (!exact) continue;
-      await send(token, chatId, v.replaceAll("{name}", user.first_name || "群友"));
+      const sent = await send(token, chatId, v.replaceAll("{name}", user.first_name || "群友"));
+      if (sent && sent.ok && sent.result) setTimeout(() => del(token, chatId, sent.result.message_id), 30000).unref?.();
       break;
     }
   }
