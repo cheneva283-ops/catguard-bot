@@ -855,7 +855,7 @@ async function handleUpdate(token, update) {
       if (!rows.length) { await send(token, chatId, "还没记录到群喵，把我拉进群说话就记录啦。"); return; }
       const kb = [];
       for (const [id, c] of rows) {
-        const adm = await isAdmin(token, id, user.id);
+        const adm = (anonAdmin && String(id) === String(chatId)) || await isAdmin(token, id, user.id);
         if (adm) kb.push([{ text: c.title || id, callback_data: `panel:${id}` }]);
       }
       if (!kb.length) { await send(token, chatId, "你不是已记录群的管理员喵。"); return; }
