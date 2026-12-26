@@ -239,7 +239,7 @@ const MENU = {
   rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
   ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
   admin: ["管理员命令（回复目标消息）喵：\n/quiet 禁言 /unquiet 解禁 /out 踢出\n/ban 封禁 /unban 解封 /warn 警告 /unwarn 清警告\n/pin 置顶 /unpin 取消 /toggle 开关（含 lockLinks 链接锁定）\n/settings 群设置 /stats 统计\n娱乐：/dice 掷骰 /coin 硬币 /afk 离开", [[{text:"返回",callback_data:"menu:main"}]]],
-  guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告+骂人词库 528 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
+  guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告+骂人词库 869 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
   pool: ["节点池命令仅 pool-filter 监测群可用喵：\n/pool 池子概况\n/us 美国节点\n/fresh 池子新鲜度\n监测群：https://t.me/pool_filter_watch", [[{text:"返回",callback_data:"menu:main"}]]],
 };
 async function sendMenu(token, chatId, key) {
@@ -772,7 +772,7 @@ async function handleUpdate(token, update) {
     }
     case "/guess": {
       store.guess = store.guess || {};
-      if (arg === "start" || !store.guess[chatId]) {
+      if (!store.guess[chatId]) {
         store.guess[chatId] = 1 + Math.floor(Math.random()*100);
         await send(token, chatId, "猜数字开始喵，1-100，发 /guess 数字，猜中 +50 猫条！");
         return;
@@ -809,6 +809,9 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/rps": {
+      store.rpsCd = store.rpsCd || {};
+      if (Date.now() - (store.rpsCd[user.id] || 0) < 60000) { await send(token, chatId, "猜拳冷却 1 分钟喵～"); return; }
+      store.rpsCd[user.id] = Date.now();
       const opts = ["石头","剪刀","布"];
       const mine = opts[Math.floor(Math.random()*3)];
       if (!opts.includes(arg)) { await send(token, chatId, "发 /rps 石头/剪刀/布 喵"); return; }
@@ -823,7 +826,11 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/redpacket": {
-      const total = parseInt(arg) || 100;
+      const total = Math.min(500, Math.max(5, parseInt(arg) || 100));
+      const skey = `${chatId}:${user.id}`;
+      const srec = store.points.get(skey) || { name: user.first_name, points: 0, lastSign: "" };
+      if (srec.points < total) { await send(token, chatId, `猫条不够喵，你只有 ${srec.points}。`); return; }
+      srec.points -= total; store.points.set(skey, srec); saveStore();
       store.grabs = store.grabs || {};
       store.grabs[chatId] = { pool: total, left: 5, got: [] };
       await send(token, chatId, `🧧 ${user.first_name} 发了 ${total} 猫条红包，5 份喵，快抢！`, { reply_markup: { inline_keyboard: [[{ text: "🧧 抢红包", callback_data: `grab:${chatId}` }]] } });
