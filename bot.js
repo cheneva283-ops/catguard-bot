@@ -893,6 +893,17 @@ async function handleUpdate(token, update) {
       await send(token, uid, "人工审核通过喵，已解封。文明交流哦。").catch(()=>{});
       return;
     }
+    case "/resetwarns": {
+      if (!admin) { await send(token, chatId, "只有管理员能重置喵。"); return; }
+      const t5 = targetUser(msg) || (arg && /^\d+$/.test(arg) ? { id: parseInt(arg), first_name: arg } : null);
+      if (!t5) { await send(token, chatId, "用法：/resetwarns 用户ID，或回复目标消息喵。"); return; }
+      cfg.warns.delete(t5.id);
+      if (store.punishments) delete store.punishments[`${chatId}:${t5.id}`];
+      if (store.appealCount) delete store.appealCount[`${chatId}:${t5.id}`];
+      saveStore();
+      await send(token, chatId, `已重置 ${t5.first_name}（ID ${t5.id}）的违规数喵，清清白白重新开始。`);
+      return;
+    }
     case "/stats": {
       const members = await tg(token, "getChatMemberCount", { chat_id: chatId });
       const st = cfg.stats || { msgs: 0, joins: 0, violations: 0 };
