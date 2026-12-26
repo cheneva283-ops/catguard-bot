@@ -44,3 +44,9 @@
 ## 许可
 
 MIT
+
+## 请作者喝杯奶茶
+
+如果这个项目帮到了你，欢迎打赏支持作者继续维护：
+
+USDT (TRC20): TQeLTmvy2UdTZgmjM48YZR9ZvXontHFJhS
