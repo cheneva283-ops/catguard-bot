@@ -208,12 +208,9 @@ async function poolText(kind) {
 
 // ---------- 客服问答 ----------
 const FAQ = [
-  [/怎么用|如何使用|使用方法|教程/, "看仓库 README 的小白上手部分：https://github.com/cheneva283-ops/pool-filter ，nodes.txt 是原始节点行，不能直接当订阅，要聚合转换后用。"],
-  [/连不上|连接失败|超时|不能用/, "先刷新订阅再换个节点试；免费志愿者节点随时失效。还不行看状态页池子是不是刚刷新：https://cheneva283-ops.github.io/pool-filter/"],
-  [/下载|exe|客户端|软件/, "到 Releases 下载：https://github.com/cheneva283-ops/pool-filter/releases Windows 双击 exe，Linux 有 UI 版和终端版。"],
-  [/收费|多少钱|价格|免费吗/, "完全免费开源，不收费。有人收费卖这个池子的是骗子。"],
-  [/美国|us节点/i, "用 /us 命令查，美国住宅经常是 0，志愿者太少，不是坏了。"],
-  [/慢|延迟|卡/, "延迟是筛选机拨号测的，含连接建立时间，实际用没那么夸张；免费志愿者节点速度别和付费机场比。"],
+  [/怎么用|如何使用|使用方法|教程/, "看群规 /rules，或点 /miao 打开菜单。管理员可设关键词回复 /filter。"],
+  [/收费|多少钱|价格|免费吗/, "catguard 完全免费开源：https://github.com/cheneva283-ops/catguard-bot"],
+  [/节点|代理|机场|vpn/i, "节点池查询用 /pool /us（部分群专属）。pool-filter 项目：https://github.com/cheneva283-ops/pool-filter"],
 ];
 
 
@@ -245,6 +242,21 @@ async function handleUpdate(token, update) {
     if (tag === "act") {
       await tg(token, "answerCallbackQuery", { callback_query_id: cq.id });
       await handleUpdate(token, { message: { chat: cq.message.chat, from: cq.from, text: "/" + chatId } });
+      return;
+    }
+    if (tag === "tog") {
+      const cfg2 = groupCfg(cq.message.chat.id);
+      const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
+      const adm = !isGrp || await isAdmin(token, cq.message.chat.id, cq.from.id);
+      if (!adm) { await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: "只有管理员能改喵", show_alert: true }); return; }
+      cfg2[chatId] = !cfg2[chatId]; saveStore();
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: cfg2[chatId] ? "已开启" : "已关闭" });
+      const kb = [
+        [{text:`入群验证 ${cfg2.captcha?"✅开":"❌关"}`,callback_data:"tog:captcha"},{text:`防刷屏 ${cfg2.antiflood?"✅开":"❌关"}`,callback_data:"tog:antiflood"}],
+        [{text:`广告拦截 ${cfg2.antiad?"✅开":"❌关"}`,callback_data:"tog:antiad"},{text:`链接锁定 ${cfg2.lockLinks?"✅开":"❌关"}`,callback_data:"tog:lockLinks"}],
+        [{text:"关键词列表",callback_data:"act:filters"},{text:"笔记列表",callback_data:"act:notes"}],
+      ];
+      await tg(token, "editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: kb } });
       return;
     }
     if (tag === "menu") {
@@ -316,6 +328,9 @@ async function handleUpdate(token, update) {
 
   switch (cmd) {
     case "/miao": case "/start": case "/help":
+      if (!isGroup && cmd === "/start") {
+        await send(token, chatId, "我是 catguard 猫猫守卫喵，公开免费的群管机器人。\n\n把我拉进你的群：\n1. 群里添加成员搜 @cat_group_guard_bot\n2. 设为管理员（删消息/封禁/置顶权限）\n3. BotFather 关隐私模式才能拦截广告\n\n功能：入群验证、广告骂人拦截扣分、阶梯禁言踢人、签到猫条、关键词回复、笔记、定时消息。开源自部署：https://github.com/cheneva283-ops/catguard-bot");
+      }
       await sendMenu(token, chatId, "main");
       return;
     case "/rules": await send(token, chatId, cfg.rules); return;
@@ -341,7 +356,7 @@ async function handleUpdate(token, update) {
     }
     case "/ask": {
       const hit = FAQ.find(([re]) => re.test(arg || text));
-      await send(token, chatId, hit ? hit[1] : "这个问题我答不上来，看看 README：https://github.com/cheneva283-ops/pool-filter 或等管理员回复。");
+      await send(token, chatId, hit ? hit[1] : "这个问题我答不上来喵，看看 /rules 或等管理员回复。管理员可用 /filter 设置自动回复。");
       return;
     }
     case "/draw": {
@@ -444,7 +459,12 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/settings": {
-      await send(token, chatId, `本群设置喵：\n入群验证：${cfg.captcha?"开":"关"}\n防刷屏：${cfg.antiflood?"开":"关"}\n广告拦截：${cfg.antiad?"开":"关"}\n关键词回复：${cfg.filters.size} 个\n笔记：${cfg.notes.size} 个\n管理员用 /toggle 开关功能。`);
+      const kb = [
+        [{text:`入群验证 ${cfg.captcha?"✅开":"❌关"}`,callback_data:"tog:captcha"},{text:`防刷屏 ${cfg.antiflood?"✅开":"❌关"}`,callback_data:"tog:antiflood"}],
+        [{text:`广告拦截 ${cfg.antiad?"✅开":"❌关"}`,callback_data:"tog:antiad"},{text:`链接锁定 ${cfg.lockLinks?"✅开":"❌关"}`,callback_data:"tog:lockLinks"}],
+        [{text:"关键词列表",callback_data:"act:filters"},{text:"笔记列表",callback_data:"act:notes"}],
+      ];
+      await send(token, chatId, `本群设置面板喵（管理员点按钮开关）：\n新人限制 ${cfg.newbieHours ?? 24} 小时，关键词 ${cfg.filters.size} 个，笔记 ${cfg.notes.size} 个`, { reply_markup: { inline_keyboard: kb } });
       return;
     }
     case "/ban": case "/unban": {
