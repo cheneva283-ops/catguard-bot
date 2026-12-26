@@ -234,12 +234,14 @@ const MENU = {
     [{text:"签到",callback_data:"act:sign"},{text:"我的猫条",callback_data:"act:me"},{text:"排行榜",callback_data:"act:rank"}],
     [{text:"群规",callback_data:"act:rules"},{text:"节点池",callback_data:"act:pool"},{text:"美国节点",callback_data:"act:us"}],
     [{text:"群设置",callback_data:"act:settings"},{text:"关键词",callback_data:"act:filters"},{text:"笔记",callback_data:"act:notes"}],
-    [{text:"管理员命令",callback_data:"menu:admin"},{text:"防护说明",callback_data:"menu:guard"},{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"},{text:"客服机器人",url:"https://t.me/catguard_support_bot"}]]],
+    [{text:"管理员命令",callback_data:"menu:admin"},{text:"防护说明",callback_data:"menu:guard"},{text:"仓库",url:"https://github.com/cheneva283-ops/catguard-bot"},{text:"客服机器人",url:"https://t.me/catguard_support_bot"}],
+    [{text:"请作者喝杯奶茶",callback_data:"menu:donate"}]]],
   sign: ["签到积分喵：\n/sign 每日签到（连签有奖励）\n/me 我的猫条\n/rank 排行榜\n/draw 抽奖（管理员）", [[{text:"返回",callback_data:"menu:main"}]]],
   rules: ["群规欢迎喵：\n/rules 看群规\n/setwelcome 欢迎词（管理员，{name} 代替名字）\n/setrules 群规（管理员）\n新人入群自动欢迎 + 算术验证", [[{text:"返回",callback_data:"menu:main"}]]],
   ask: ["客服问答喵：\n/ask 关键词\n/filter 关键词 回复（管理员，自动回复）\n/filters 列表 /delfilter 删除\n/note 名字 内容（管理员）发 #名字 查看\n/notes 笔记列表", [[{text:"返回",callback_data:"menu:main"}]]],
   admin: ["管理员命令（回复目标消息）喵：\n/quiet 禁言 /unquiet 解禁 /out 踢出\n/ban 封禁 /unban 解封 /warn 警告 /unwarn 清警告\n/pin 置顶 /unpin 取消 /toggle 开关（含 lockLinks 链接锁定）\n/settings 群设置 /stats 统计\n娱乐：/dice 掷骰 /coin 硬币 /afk 离开", [[{text:"返回",callback_data:"menu:main"}]]],
   guard: ["防护喵：\n/toggle captcha|antiflood|antiad 开关功能（管理员）\n广告+骂人词库 869 词 + 链接/联系方式检测，命中删消息警告\n刷屏 10 秒 6 条禁言 10 分钟", [[{text:"返回",callback_data:"menu:main"}]]],
+  donate: ["请作者喝杯奶茶喵，如果猫猫帮到了你，欢迎打赏支持继续维护：\nUSDT (TRC20): TQeLTmvy2UdTZgmjM48YZR9ZvXontHFJhS", [[{text:"返回",callback_data:"menu:main"}]]],
   pool: ["节点池命令仅 pool-filter 监测群可用喵：\n/pool 池子概况\n/us 美国节点\n/fresh 池子新鲜度\n监测群：https://t.me/pool_filter_watch", [[{text:"返回",callback_data:"menu:main"}]]],
 };
 async function sendMenu(token, chatId, key) {
