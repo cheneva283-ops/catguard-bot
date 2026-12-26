@@ -84,6 +84,18 @@ const AD_WORDS = [
   "fuck you","fuck off","bitch","bastard","asshole","dickhead","motherfucker","shithead",
   "你个傻","大傻子","蠢货","蠢猪","猪脑子","没脑子","脑子有病","神经病","疯子","变态狂",
   "不要脸","厚颜无耻","无耻之徒","下流胚","龌龊","恶心人","死变态","老不死","小杂碎",
+  "傻叉","傻缺","二逼","二货","憨批","瓜皮","哈批","批脸","日你先人","日你大爷","操你大爷",
+  "你大爷的","他妈的","他娘的","奶奶的","爷爷的","姥姥的","去你妈的","滚你妈的","放你妈的屁",
+  "狗日的","狗娘","狗屁","放屁","屁话","胡说八道","满嘴喷粪","喷粪","吃屎","吃屎吧","拉屎",
+  "贱骨头","贱皮子","贱样","骚浪贱","白莲花","圣母婊","心机婊","绿茶","渣男","渣女","海王","舔狗",
+  "废物点心","窝囊废","怂包","软蛋","孬种","怂货","草包","饭桶","酒囊饭袋","行尸走肉",
+  "禽兽","禽兽不如","衣冠禽兽","狼心狗肺","猪狗不如","蛇蝎心肠","丧心病狂","灭绝人性",
+  "死不要脸","脸皮真厚","恬不知耻","寡廉鲜耻","卑鄙无耻","下三滥","下九流","流氓","无赖","地痞",
+  "滚出去","滚远点","别逼逼","逼逼赖赖","叽叽歪歪","阴阳怪气","冷嘲热讽","含沙射影",
+  "nmb","wcnm","qnmd","tmd","mdzz","zz","fw","nt","nc","sjb","bs","sb玩意","狗sb",
+  "stupid","idiot","moron","loser","trash","garbage","scumbag","dumbass","jackass","piss off",
+  "你算什么东西","你配吗","你也配","什么玩意","什么东西","不是东西","不是人","没人性",
+  "爹味","妈宝男","巨婴","杠精","键盘侠","喷子","水军","黑子","脑残粉","无脑黑",
 ];
 
 
@@ -490,6 +502,49 @@ async function handleUpdate(token, update) {
       if (isNaN(h) || h < 0) { await send(token, chatId, `新人限制当前 ${cfg.newbieHours ?? 24} 小时（期内不能发链接/媒体）。用法：/newbie 小时数，0 关闭`); return; }
       cfg.newbieHours = h; saveStore();
       await send(token, chatId, `新人限制已设为 ${h} 小时喵。`);
+      return;
+    }
+    case "/gift": {
+      const t6 = targetUser(msg);
+      const amt = parseInt(arg);
+      if (!t6 || isNaN(amt) || amt <= 0) { await send(token, chatId, "用法：回复对方消息发 /gift 数量，把猫条送给他喵。"); return; }
+      const fromKey = `${chatId}:${user.id}`, toKey = `${chatId}:${t6.id}`;
+      const from = store.points.get(fromKey) || { name: user.first_name, points: 0, lastSign: "" };
+      if (from.points < amt) { await send(token, chatId, `猫条不够喵，你只有 ${from.points} 根。`); return; }
+      const to = store.points.get(toKey) || { name: t6.first_name, points: 0, lastSign: "" };
+      from.points -= amt; to.points += amt; to.name = t6.first_name;
+      store.points.set(fromKey, from); store.points.set(toKey, to); saveStore();
+      await send(token, chatId, `${user.first_name} 送给 ${t6.first_name} ${amt} 根猫条喵，你剩 ${from.points} 根，他共 ${to.points} 根。`);
+      return;
+    }
+    case "/mywarns": {
+      const n = cfg.warns.get(user.id) || 0;
+      const rec = store.points.get(`${chatId}:${user.id}`);
+      await send(token, chatId, `${user.first_name}：警告 ${n}/3，猫条 ${rec ? rec.points : 0} 根喵。`);
+      return;
+    }
+    case "/purge": {
+      if (!admin) { await send(token, chatId, "只有管理员能清屏喵。"); return; }
+      const cnt = Math.min(parseInt(arg) || 10, 50);
+      let done = 0;
+      for (let i = 0; i < cnt; i++) {
+        const r = await del(token, chatId, msg.message_id - i);
+        if (r.ok) done++;
+      }
+      await send(token, chatId, `清屏完成喵，删了 ${done} 条。`);
+      return;
+    }
+    case "/slowmode": {
+      if (!admin) { await send(token, chatId, "只有管理员能设慢速模式喵。"); return; }
+      const sec = parseInt(arg) || 0;
+      await tg(token, "setChatSlowModeDelay", { chat_id: chatId, slow_mode_delay: sec });
+      await send(token, chatId, sec > 0 ? `慢速模式开启喵，每人 ${sec} 秒发一条。` : "慢速模式已关闭喵。");
+      return;
+    }
+    case "/top": {
+      const rows = [...store.points.entries()].filter(([k]) => k.startsWith(`${chatId}:`))
+        .map(([, v]) => v).sort((x, y) => (y.streak || 0) - (x.streak || 0)).slice(0, 10);
+      await send(token, chatId, rows.length ? "连签榜：\n" + rows.map((r, i) => `${i + 1}. ${r.name} 连签 ${r.streak || 1} 天`).join("\n") : "还没有人签到喵。");
       return;
     }
     case "/stats": {
