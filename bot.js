@@ -726,10 +726,10 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/join": {
-      await send(token, chatId, "想加入哪个群喵？选一个答问卷：", { reply_markup: { inline_keyboard: [
-        [{ text: "pool-filter 监测群", callback_data: `joinq:${process.env.HOME_CHAT_ID || "-1005796749768"}` }],
-        [{ text: "CatGuard 讨论群", callback_data: "joinq:-5330154531" }],
-      ] } });
+      const home = process.env.HOME_CHAT_ID || "-1005796749768";
+      const r1 = await tg(token, "createChatInviteLink", { chat_id: home, creates_join_request: true, name: "问卷入口" });
+      const r2 = await tg(token, "createChatInviteLink", { chat_id: "-5330154531", creates_join_request: true, name: "问卷入口" });
+      await send(token, chatId, `加群入口喵，点进去发送入群申请，机器人会私聊你答问卷：\n监测群：${r1.ok ? r1.result.invite_link : "生成失败"}\n讨论群：${r2.ok ? r2.result.invite_link : "生成失败"}`);
       return;
     }
     case "/stats": {
