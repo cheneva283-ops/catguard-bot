@@ -365,7 +365,7 @@ async function handleUpdate(token, update) {
     if (q.step < 3) { await send(token, chatId, questions[q.step - 1]); saveStore(); return; }
     delete store.joinQuiz[user.id]; saveStore();
     const all = q.answers.join(" ");
-    const bad = adScore(all).score >= 4 || /不会|广告|推广|引流/.test(q.answers[1] || "") || all.length < 6;
+    const bad = adScore(all).score >= 2 || /诈骗|骗|广告|推广|引流|刷单|兼职|赚钱|不会/.test(all) || (q.answers[0]||'').length < 4 || all.length < 10;
     if (bad) {
       store.joinReject = store.joinReject || {}; store.joinReject[`${q.chatId}:${user.id}`] = Date.now(); saveStore();
       await tg(token, "declineChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
