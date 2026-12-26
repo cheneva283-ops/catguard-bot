@@ -295,6 +295,21 @@ async function handleUpdate(token, update) {
       await tg(token, "editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: kb } });
       return;
     }
+    if (tag === "joinq") {
+      const gid = chatId;
+      store.joinReject = store.joinReject || {};
+      const lastRej = store.joinReject[`${gid}:${cq.from.id}`] || 0;
+      if (Date.now() - lastRej < 14 * 86400000) {
+        const days = Math.ceil((14 * 86400000 - (Date.now() - lastRej)) / 86400000);
+        await tg(token, "answerCallbackQuery", { callback_query_id: cq.id, text: `还要等 ${days} 天才能再申请喵`, show_alert: true }); return;
+      }
+      store.joinQuiz = store.joinQuiz || {};
+      store.joinQuiz[cq.from.id] = { chatId: gid, step: 0, answers: [], viaJoin: true };
+      saveStore();
+      await tg(token, "answerCallbackQuery", { callback_query_id: cq.id });
+      await send(token, cq.message.chat.id, "申请入群问卷喵：\n1. 你进群是来做什么的？（一句话）");
+      return;
+    }
     if (tag === "tog") {
       const cfg2 = groupCfg(cq.message.chat.id);
       const isGrp = ["group","supergroup"].includes(cq.message.chat.type);
@@ -395,7 +410,8 @@ async function handleUpdate(token, update) {
         await send(token, chatId, "检测到批量入群喵，临时全员禁言防爆破，管理员发 /unlock 解除。");
       }
       await send(token, chatId, cfg.welcome.replaceAll("{name}", m.first_name || "新朋友").replaceAll("{group}", msg.chat.title || "本群").replaceAll("{rules}", cfg.rules));
-      if (cfg.captcha && isGroup) {
+      const ownGroup = [String(process.env.HOME_CHAT_ID || '-1005796749768'), '-5330154531'].includes(String(chatId));
+      if (cfg.captcha && isGroup && !ownGroup) {
         const a = 1 + Math.floor(Math.random() * 9), b = 1 + Math.floor(Math.random() * 9);
         store.pending.set(`${chatId}:${m.id}`, { answer: a + b, expires: Date.now() + 300000 });
         await tg(token, "restrictChatMember", { chat_id: chatId, user_id: m.id,
@@ -710,18 +726,10 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/join": {
-      const home = process.env.HOME_CHAT_ID;
-      if (!home) { await send(token, chatId, "还没设置目标群喵。"); return; }
-      store.joinReject = store.joinReject || {};
-      const lastRej = store.joinReject[`${home}:${user.id}`] || 0;
-      if (Date.now() - lastRej < 14 * 86400000) {
-        const days = Math.ceil((14 * 86400000 - (Date.now() - lastRej)) / 86400000);
-        await send(token, chatId, `还要等 ${days} 天才能再申请喵，到时候再来哦。`); return;
-      }
-      store.joinQuiz = store.joinQuiz || {};
-      store.joinQuiz[user.id] = { chatId: home, step: 0, answers: [], viaJoin: true };
-      saveStore();
-      await send(token, chatId, "申请入群问卷喵：\n1. 你进群是来做什么的？（一句话）");
+      await send(token, chatId, "想加入哪个群喵？选一个答问卷：", { reply_markup: { inline_keyboard: [
+        [{ text: "pool-filter 监测群", callback_data: `joinq:${process.env.HOME_CHAT_ID || "-1005796749768"}` }],
+        [{ text: "CatGuard 讨论群", callback_data: "joinq:-5330154531" }],
+      ] } });
       return;
     }
     case "/stats": {
