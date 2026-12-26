@@ -891,7 +891,7 @@ async function handleUpdate(token, update) {
     case "/gift": {
       const t6 = targetUser(msg);
       const amt = parseInt(arg);
-      if (!t6 || isNaN(amt) || amt <= 0) { await send(token, chatId, "用法：回复对方消息发 /gift 数量，把猫条送给他喵。"); return; }
+      if (!t6 || t6.id === user.id || isNaN(amt) || amt <= 0) { await send(token, chatId, "用法：回复对方消息发 /gift 数量，把猫条送给他喵。"); return; }
       const fromKey = `${chatId}:${user.id}`, toKey = `${chatId}:${t6.id}`;
       const from = store.points.get(fromKey) || { name: user.first_name, points: 0, lastSign: "" };
       if (from.points < amt) { await send(token, chatId, `猫条不够喵，你只有 ${from.points} 根。`); return; }
@@ -944,6 +944,7 @@ async function handleUpdate(token, update) {
       return;
     }
     case "/groups": {
+      if (!admin && isGroup) { await send(token, chatId, "只有管理员能看喵。"); return; }
       const rows = [...store.groups.entries()].filter(([, c]) => c.seen);
       await send(token, chatId, rows.length ? "猫猫监控的群喵：\n" + rows.map(([id, c], i) => `${i + 1}. ${c.title || id}（${id}）`).join("\n") : "还没记录到群喵，把我拉进群说话就记录啦。");
       return;
