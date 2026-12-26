@@ -240,7 +240,13 @@ async function handleUpdate(token, update) {
     const jr = update.chat_join_request;
     const cfg = groupCfg(jr.chat.id);
     cfg.title = jr.chat.title || cfg.title; cfg.seen = true;
-    store.joinQuiz = store.joinQuiz || {}; store.joinReject = store.joinReject || {};
+    store.joinQuiz = store.joinQuiz || {}; store.joinReject = store.joinReject || {}; store.joinPassed = store.joinPassed || {};
+    if (store.joinPassed[`${jr.chat.id}:${jr.from.id}`]) {
+      delete store.joinPassed[`${jr.chat.id}:${jr.from.id}`]; saveStore();
+      await tg(token, "approveChatJoinRequest", { chat_id: jr.chat.id, user_id: jr.from.id });
+      await send(token, jr.from.id, "问卷已通过喵，欢迎入群！");
+      return;
+    }
     const lastRej = store.joinReject[`${jr.chat.id}:${jr.from.id}`] || 0;
     if (Date.now() - lastRej < 14 * 86400000) {
       const days = Math.ceil((14 * 86400000 - (Date.now() - lastRej)) / 86400000);
@@ -349,6 +355,10 @@ async function handleUpdate(token, update) {
       store.joinReject = store.joinReject || {}; store.joinReject[`${q.chatId}:${user.id}`] = Date.now(); saveStore();
       await tg(token, "declineChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
       await send(token, chatId, "呜呜，这次没能通过问卷喵 (｡•́︿•̀｡) 不是你不好，只是答案和群的要求不太合。调整一下，14 天后再申请，猫猫等你哦。");
+    } else if (q.viaJoin) {
+      store.joinPassed = store.joinPassed || {}; store.joinPassed[`${q.chatId}:${user.id}`] = Date.now(); saveStore();
+      const r = await tg(token, "createChatInviteLink", { chat_id: q.chatId, creates_join_request: true, name: "问卷通过入口" });
+      await send(token, chatId, r.ok ? `问卷通过喵！点这个入口加入：${r.result.invite_link}` : "问卷通过喵，但入口生成失败，联系管理员吧。");
     } else {
       await tg(token, "approveChatJoinRequest", { chat_id: q.chatId, user_id: user.id });
       await send(token, chatId, "问卷通过喵，欢迎入群！记得看群规。");
@@ -697,6 +707,21 @@ async function handleUpdate(token, update) {
       if (!admin || !isGroup) { await send(token, chatId, "在群里由管理员发 /joinlink 生成加群入口喵。"); return; }
       const r = await tg(token, "createChatInviteLink", { chat_id: chatId, creates_join_request: true, name: "catguard问卷入口" });
       await send(token, chatId, r.ok ? `加群入口（需问卷审核）喵：${r.result.invite_link}` : `生成失败喵：${r.description || "机器人需要邀请用户权限"}`);
+      return;
+    }
+    case "/join": {
+      const home = process.env.HOME_CHAT_ID;
+      if (!home) { await send(token, chatId, "还没设置目标群喵。"); return; }
+      store.joinReject = store.joinReject || {};
+      const lastRej = store.joinReject[`${home}:${user.id}`] || 0;
+      if (Date.now() - lastRej < 14 * 86400000) {
+        const days = Math.ceil((14 * 86400000 - (Date.now() - lastRej)) / 86400000);
+        await send(token, chatId, `还要等 ${days} 天才能再申请喵，到时候再来哦。`); return;
+      }
+      store.joinQuiz = store.joinQuiz || {};
+      store.joinQuiz[user.id] = { chatId: home, step: 0, answers: [], viaJoin: true };
+      saveStore();
+      await send(token, chatId, "申请入群问卷喵：\n1. 你进群是来做什么的？（一句话）");
       return;
     }
     case "/stats": {
